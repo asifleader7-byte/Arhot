@@ -188,6 +188,21 @@ export async function syncUserProfile(user: User, isAdmin: boolean): Promise<Use
   }
 }
 
+export async function updateMyDisplayName(uid: string, displayName: string): Promise<string> {
+  const clean = displayName.trim().slice(0, 100);
+  if (!clean) throw new Error('নাম খালি রাখা যাবে না।');
+  const path = `profiles/${uid}`;
+  try {
+    await updateDoc(doc(db, 'profiles', uid), {
+      displayName: clean,
+      updatedAt: serverTimestamp(),
+    });
+    return clean;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export async function fetchGeneralSettings(): Promise<GeneralSettings> {
   const path = 'website_settings/general';
   try {

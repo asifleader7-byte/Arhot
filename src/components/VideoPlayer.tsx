@@ -11,6 +11,7 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Hls from 'hls.js';
 import { getEmbedInfo, sanitizeHref } from '../lib/validation';
 
 interface VideoPlayerProps {
@@ -89,7 +90,55 @@ export function VideoPlayer({ videoUrl, posterUrl, title }: VideoPlayerProps) {
     setCurrentTime(0);
     setDuration(0);
     setBufferedPct(0);
-  }, [safeSrc]);
+
+    const v = videoRef.current;
+    if (!v || !safeSrc || embed.type !== 'html5') return;
+
+    const isHls = /\.m3u8(\?|#|$)/i.test(safeSrc);
+    if (!isHls) {
+      if (v.getAttribute('src') !== safeSrc) {
+        v.src = safeSrc;
+      }
+      return;
+    }
+
+    if (v.canPlayType('application/vnd.apple.mpegurl')) {
+      v.src = safeSrc;
+      return;
+    }
+
+    if (Hls.isSupported()) {
+      const hls = new Hls({
+        enableWorker: true,
+        lowLatencyMode: false,
+        maxBufferLength: 30,
+        maxMaxBufferLength: 60,
+      });
+      hls.loadSource(safeSrc);
+      hls.attachMedia(v);
+      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        setIsLoading(false);
+      });
+      hls.on(Hls.Events.ERROR, (_event, data) => {
+        if (data.fatal) {
+          if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+            hls.startLoad();
+          } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+            hls.recoverMediaError();
+          } else {
+            setIsLoading(false);
+            setHasError(true);
+            hls.destroy();
+          }
+        }
+      });
+      return () => {
+        hls.destroy();
+      };
+    }
+
+    v.src = safeSrc;
+  }, [safeSrc, embed.type]);
 
   useEffect(() => {
     const onFsChange = () => {
@@ -241,7 +290,7 @@ export function VideoPlayer({ videoUrl, posterUrl, title }: VideoPlayerProps) {
     >
       <video
         ref={videoRef}
-        src={safeSrc}
+        src={/\.m3u8(\?|#|$)/i.test(safeSrc) ? undefined : safeSrc}
         poster={safePoster || undefined}
         playsInline
         preload="auto"

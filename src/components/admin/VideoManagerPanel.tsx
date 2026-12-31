@@ -327,7 +327,9 @@ export function VideoManagerPanel({
 
             <div className="space-y-1.5 sm:col-span-2">
               <div className="flex items-center justify-between">
-                <label className="text-xs text-zinc-300">Video Source (MP4/WebM/YouTube/Vimeo URL) *</label>
+                <label className="text-xs text-zinc-300">
+                  ভিডিও উৎস (সরাসরি MP4 / M3U8 / WebM লিঙ্ক বা আপলোড) *
+                </label>
                 <button
                   type="button"
                   disabled={Boolean(uploadState)}
@@ -335,7 +337,9 @@ export function VideoManagerPanel({
                   className="text-xs font-medium text-[#00F5FF] hover:underline inline-flex items-center gap-1 cursor-pointer"
                 >
                   <Upload className="w-3.5 h-3.5" />
-                  {uploadState?.field === 'video' ? `Uploading ${uploadState.pct}%` : 'Upload Video File'}
+                  {uploadState?.field === 'video'
+                    ? `আপলোড হচ্ছে ${uploadState.pct}%`
+                    : 'ফোন/পিসি থেকে ভিডিও আপলোড'}
                 </button>
               </div>
               <input
@@ -343,9 +347,14 @@ export function VideoManagerPanel({
                 required
                 value={form.videoUrl}
                 onChange={(e) => setForm((p) => ({ ...p, videoUrl: e.target.value }))}
-                placeholder="https://example.com/video.mp4 or upload from device"
+                placeholder="https://cdn.example.com/video.mp4 অথবা .m3u8 লিঙ্ক"
                 className="w-full h-11 px-4 rounded-xl bg-white/6 border border-white/14 text-sm text-white focus:outline-none focus:border-[#00F5FF]"
               />
+              <p className="text-[11px] text-zinc-400 leading-relaxed">
+                দ্রুত ও লোডিং-মুক্ত প্লেব্যাকের জন্য সরাসরি <span className="text-[#00F5FF]">.mp4</span> বা{' '}
+                <span className="text-[#00F5FF]">.m3u8 (HLS)</span> লিঙ্ক ব্যবহার করুন অথবা ফাইল আপলোড করুন।
+                সাধারণ ওয়েব পেজ লিঙ্ক সরাসরি প্লেয়ারে চলে না।
+              </p>
             </div>
 
             <div className="space-y-1.5 sm:col-span-2">

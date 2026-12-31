@@ -1,4 +1,13 @@
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import {
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  type User,
+} from 'firebase/auth';
 import { useCallback, useEffect, useState } from 'react';
 import type {
   AdminSection,
@@ -59,6 +68,7 @@ import {
   seedStarterLibrary,
   submitVipRequest,
   syncUserProfile,
+  updateMyDisplayName,
   updateVideo,
   writeLocalSavedVideos,
   writeLocalWatchHistory,
@@ -373,6 +383,70 @@ function AppContent() {
     }
   };
 
+  const handleAdminEmailPasswordAuth = async (
+    email: string,
+    password: string,
+    mode: 'login' | 'register'
+  ) => {
+    setLoginError('');
+    try {
+      if (mode === 'register') {
+        const cred = await createUserWithEmailAndPassword(auth, email, password);
+        await sendEmailVerification(cred.user);
+      } else {
+        await signInWithEmailAndPassword(auth, email, password);
+      }
+    } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/email-already-in-use') {
+        throw new Error('এই জিমেইলে আগে থেকেই অ্যাকাউন্ট আছে—লগইন ট্যাব থেকে পাসওয়ার্ড দিন।');
+      }
+      if (code === 'auth/invalid-credential' || code === 'auth/wrong-password') {
+        throw new Error('ইমেইল বা পাসওয়ার্ড ভুল হয়েছে।');
+      }
+      if (code === 'auth/operation-not-allowed') {
+        throw new Error(
+          'Firebase Console → Authentication → Sign-in method থেকে Email/Password চালু করুন।'
+        );
+      }
+      throw new Error('লগইন করা যায়নি। আবার চেষ্টা করুন।');
+    }
+  };
+
+  const handleAdminResetPassword = async (email: string) => {
+    await sendPasswordResetEmail(auth, email);
+  };
+
+  const handleResendVerification = async () => {
+    if (!auth.currentUser) throw new Error('আগে লগইন করুন।');
+    await sendEmailVerification(auth.currentUser);
+  };
+
+  const handleRefreshAuth = async () => {
+    if (!auth.currentUser) return;
+    await auth.currentUser.reload();
+    const refreshed = auth.currentUser;
+    setUser(refreshed);
+    const adminOk = await checkIsAdminUser(refreshed);
+    setIsAdmin(adminOk);
+    if (adminOk) {
+      const syncedProfile = await syncUserProfile(refreshed, true);
+      setUserProfile(syncedProfile);
+      const [allVidsRes, allVipsRes] = await Promise.allSettled([
+        fetchAllVideosAdmin(),
+        fetchAllVipRequestsAdmin(),
+      ]);
+      if (allVidsRes.status === 'fulfilled') setAdminVideos(allVidsRes.value);
+      if (allVipsRes.status === 'fulfilled') setAllVipRequests(allVipsRes.value);
+    }
+  };
+
+  const handleUpdateDisplayName = async (nextName: string) => {
+    if (!user) return;
+    const saved = await updateMyDisplayName(user.uid, nextName);
+    setUserProfile((prev) => (prev ? { ...prev, displayName: saved } : prev));
+  };
+
   const handleSignOut = async () => {
     await signOut(auth);
     setPreviewBackground(null);
@@ -610,6 +684,10 @@ function AppContent() {
             isAuthorizedAdmin={isAdmin}
             loginError={loginError}
             onGoogleSignIn={() => void handleGoogleSignIn()}
+            onEmailPasswordAuth={handleAdminEmailPasswordAuth}
+            onResetPassword={handleAdminResetPassword}
+            onResendVerification={handleResendVerification}
+            onRefreshAuth={handleRefreshAuth}
             onSignOut={() => void handleSignOut()}
             onReturnPublic={() => navigate({ view: 'home' })}
           />
@@ -753,6 +831,7 @@ function AppContent() {
             onLanguageChange={handleLanguageChange}
             onGoogleSignIn={() => void handleGoogleSignIn()}
             onSignOut={() => void handleSignOut()}
+            onUpdateDisplayName={handleUpdateDisplayName}
             onOpenSection={(v) => navigate({ view: v })}
           />
         )}
