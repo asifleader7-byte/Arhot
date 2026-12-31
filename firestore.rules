@@ -1,0 +1,435 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'asifleader7@gmail.com' ||
+        exists(/databases/$(database)/documents/admin_roles/$(request.auth.uid))
+      );
+    }
+
+    function isSafeUrl(url) {
+      return url is string && url.size() <= 2048 && (
+        url == '' ||
+        url.matches('^https://.*') ||
+        url.matches('^http://.*') ||
+        url.matches('^/src/assets/.*') ||
+        url.matches('^/uploads/.*')
+      );
+    }
+
+    function isValidVideo(data) {
+      return data.keys().hasAll([
+          'id', 'title', 'description', 'thumbnailUrl', 'videoUrl',
+          'categoryId', 'categoryName', 'duration', 'views',
+          'status', 'featured', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'title', 'description', 'thumbnailUrl', 'videoUrl',
+          'categoryId', 'categoryName', 'duration', 'views',
+          'status', 'featured', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) && data.id.size() <= 80 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.description is string && data.description.size() <= 3000 &&
+        isSafeUrl(data.thumbnailUrl) &&
+        data.videoUrl is string && data.videoUrl.size() >= 1 && isSafeUrl(data.videoUrl) &&
+        isValidId(data.categoryId) && data.categoryId.size() <= 80 &&
+        data.categoryName is string && data.categoryName.size() >= 1 && data.categoryName.size() <= 60 &&
+        data.duration is string && data.duration.size() >= 1 && data.duration.size() <= 20 &&
+        data.views is int && data.views >= 0 && data.views <= 1000000000 &&
+        (data.status == 'published' || data.status == 'draft') &&
+        data.featured is bool &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCategory(data) {
+      return data.keys().hasAll([
+          'id', 'name', 'slug', 'description', 'color', 'order', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'name', 'slug', 'description', 'color', 'order', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) && data.id.size() <= 80 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+        data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 60 && data.slug.matches('^[a-z0-9\\-]+$') &&
+        data.description is string && data.description.size() <= 300 &&
+        data.color is string && data.color.size() == 7 && data.color.matches('^#[0-9a-fA-F]{6}$') &&
+        data.order is int && data.order >= 0 && data.order <= 1000 &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGeneralSettings(data) {
+      return data.keys().hasAll([
+          'siteName', 'tagline', 'footerText', 'contactEmail',
+          'logoUrl', 'logoText', 'showViews', 'allowSearch',
+          'updatedBy', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'siteName', 'tagline', 'footerText', 'contactEmail',
+          'logoUrl', 'logoText', 'showViews', 'allowSearch',
+          'updatedBy', 'updatedAt'
+        ]) &&
+        data.siteName is string && data.siteName.size() >= 1 && data.siteName.size() <= 80 &&
+        data.tagline is string && data.tagline.size() <= 180 &&
+        data.footerText is string && data.footerText.size() <= 240 &&
+        data.contactEmail is string && data.contactEmail.size() <= 160 &&
+        isSafeUrl(data.logoUrl) &&
+        data.logoText is string && data.logoText.size() >= 1 && data.logoText.size() <= 40 &&
+        data.showViews is bool &&
+        data.allowSearch is bool &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBackgroundSettings(data) {
+      return data.keys().hasAll([
+          'imageUrl', 'enabled', 'opacity', 'blur', 'brightness',
+          'overlayOpacity', 'position', 'size', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'imageUrl', 'enabled', 'opacity', 'blur', 'brightness',
+          'overlayOpacity', 'position', 'size', 'updatedBy', 'updatedAt'
+        ]) &&
+        isSafeUrl(data.imageUrl) &&
+        data.enabled is bool &&
+        data.opacity is int && data.opacity >= 0 && data.opacity <= 100 &&
+        data.blur is int && data.blur >= 0 && data.blur <= 24 &&
+        data.brightness is int && data.brightness >= 20 && data.brightness <= 160 &&
+        data.overlayOpacity is int && data.overlayOpacity >= 0 && data.overlayOpacity <= 95 &&
+        (data.position == 'center' || data.position == 'top' || data.position == 'bottom' || data.position == 'left' || data.position == 'right') &&
+        (data.size == 'cover' || data.size == 'contain') &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidNoticeSettings(data) {
+      return data.keys().hasAll([
+          'enabled', 'title', 'message', 'buttonText', 'telegramUrl',
+          'showEveryVisit', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'enabled', 'title', 'message', 'buttonText', 'telegramUrl',
+          'showEveryVisit', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.enabled is bool &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.message is string && data.message.size() <= 1500 &&
+        data.buttonText is string && data.buttonText.size() <= 60 &&
+        isSafeUrl(data.telegramUrl) && data.telegramUrl.size() <= 1024 &&
+        data.showEveryVisit is bool &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVipSettings(data) {
+      return data.keys().hasAll([
+          'enabled', 'packageName', 'priceBdt', 'durationDays',
+          'paymentNumber', 'paymentMethods', 'instructions',
+          'updatedBy', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'enabled', 'packageName', 'priceBdt', 'durationDays',
+          'paymentNumber', 'paymentMethods', 'instructions',
+          'updatedBy', 'updatedAt'
+        ]) &&
+        data.enabled is bool &&
+        data.packageName is string && data.packageName.size() >= 1 && data.packageName.size() <= 80 &&
+        data.priceBdt is int && data.priceBdt >= 1 && data.priceBdt <= 100000 &&
+        data.durationDays is int && data.durationDays >= 1 && data.durationDays <= 365 &&
+        data.paymentNumber is string && data.paymentNumber.size() >= 1 && data.paymentNumber.size() <= 40 &&
+        data.paymentMethods is string && data.paymentMethods.size() <= 120 &&
+        data.instructions is string && data.instructions.size() <= 1200 &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVipRequest(data) {
+      return data.keys().hasAll([
+          'id', 'userId', 'userEmail', 'userName', 'senderNumber',
+          'transactionId', 'amount', 'paymentMethod', 'status',
+          'adminNote', 'durationDays', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'userEmail', 'userName', 'senderNumber',
+          'transactionId', 'amount', 'paymentMethod', 'status',
+          'adminNote', 'durationDays', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) && data.id.size() <= 80 &&
+        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.userEmail is string && data.userEmail.size() >= 3 && data.userEmail.size() <= 160 &&
+        data.userName is string && data.userName.size() <= 100 &&
+        data.senderNumber is string && data.senderNumber.size() >= 5 && data.senderNumber.size() <= 30 &&
+        data.transactionId is string && data.transactionId.size() >= 3 && data.transactionId.size() <= 80 &&
+        data.amount is int && data.amount >= 1 && data.amount <= 100000 &&
+        (data.paymentMethod == 'bKash' || data.paymentMethod == 'Nagad' || data.paymentMethod == 'Rocket' || data.paymentMethod == 'Other') &&
+        (data.status == 'pending' || data.status == 'approved' || data.status == 'rejected') &&
+        data.adminNote is string && data.adminNote.size() <= 300 &&
+        data.durationDays is int && data.durationDays >= 1 && data.durationDays <= 365 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSavedVideo(data) {
+      return data.keys().hasAll([
+          'videoId', 'title', 'thumbnailUrl', 'duration',
+          'categoryId', 'categoryName', 'savedCategory', 'savedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'videoId', 'title', 'thumbnailUrl', 'duration',
+          'categoryId', 'categoryName', 'savedCategory', 'savedAt'
+        ]) &&
+        isValidId(data.videoId) && data.videoId.size() <= 80 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        isSafeUrl(data.thumbnailUrl) &&
+        data.duration is string && data.duration.size() <= 20 &&
+        data.categoryId is string && data.categoryId.size() <= 80 &&
+        data.categoryName is string && data.categoryName.size() <= 60 &&
+        data.savedCategory is string && data.savedCategory.size() >= 1 && data.savedCategory.size() <= 60 &&
+        data.savedAt is timestamp;
+    }
+
+    function isValidWatchHistory(data) {
+      return data.keys().hasAll([
+          'videoId', 'title', 'thumbnailUrl', 'duration', 'categoryName', 'watchedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'videoId', 'title', 'thumbnailUrl', 'duration', 'categoryName', 'watchedAt'
+        ]) &&
+        isValidId(data.videoId) && data.videoId.size() <= 80 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        isSafeUrl(data.thumbnailUrl) &&
+        data.duration is string && data.duration.size() <= 20 &&
+        data.categoryName is string && data.categoryName.size() <= 60 &&
+        data.watchedAt is timestamp;
+    }
+
+    function isValidAdminRole(data) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'displayName', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'role', 'displayName', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        (data.role == 'super_admin' || data.role == 'admin') &&
+        data.displayName is string && data.displayName.size() <= 100 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'email', 'displayName', 'photoUrl', 'role', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'photoUrl', 'role', 'vipActive', 'vipExpiresAt', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.displayName is string && data.displayName.size() <= 100 &&
+        isSafeUrl(data.photoUrl) &&
+        (data.role == 'viewer' || data.role == 'admin') &&
+        (!('vipActive' in data) || data.vipActive is bool) &&
+        (!('vipExpiresAt' in data) || (data.vipExpiresAt is string && data.vipExpiresAt.size() <= 64)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    match /videos/{videoId} {
+      allow get: if isValidId(videoId) && (resource == null || existing().status == 'published' || isAdmin());
+      allow list: if existing().status == 'published' || isAdmin();
+      allow create: if isSignedIn() && isValidId(videoId) && isValidVideo(incoming()) &&
+        incoming().id == videoId && incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time && isAdmin();
+      allow update: if isSignedIn() && isValidId(videoId) && isValidVideo(incoming()) &&
+        incoming().id == existing().id && incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'description', 'thumbnailUrl', 'videoUrl',
+          'categoryId', 'categoryName', 'duration', 'views',
+          'status', 'featured', 'updatedAt'
+        ]);
+      allow delete: if isSignedIn() && isValidId(videoId) && isAdmin();
+    }
+
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId);
+      allow list: if true;
+      allow create: if isSignedIn() && isValidId(categoryId) && isValidCategory(incoming()) &&
+        incoming().id == categoryId && incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time && isAdmin();
+      allow update: if isSignedIn() && isValidId(categoryId) && isValidCategory(incoming()) &&
+        incoming().id == existing().id && incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'slug', 'description', 'color', 'order', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(categoryId) && isAdmin();
+    }
+
+    match /website_settings/general {
+      allow get: if true;
+      allow create: if isSignedIn() && isValidGeneralSettings(incoming()) &&
+        incoming().updatedBy == request.auth.uid && incoming().updatedAt == request.time && isAdmin();
+      allow update: if isSignedIn() && isValidGeneralSettings(incoming()) &&
+        incoming().updatedBy == request.auth.uid && incoming().updatedAt == request.time && isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'siteName', 'tagline', 'footerText', 'contactEmail',
+          'logoUrl', 'logoText', 'showViews', 'allowSearch',
+          'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /website_settings/background {
+      allow get: if true;
+      allow create: if isSignedIn() && isValidBackgroundSettings(incoming()) &&
+        incoming().updatedBy == request.auth.uid && incoming().updatedAt == request.time && isAdmin();
+      allow update: if isSignedIn() && isValidBackgroundSettings(incoming()) &&
+        incoming().updatedBy == request.auth.uid && incoming().updatedAt == request.time && isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'imageUrl', 'enabled', 'opacity', 'blur', 'brightness',
+          'overlayOpacity', 'position', 'size', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /website_settings/notice {
+      allow get: if true;
+      allow create: if isSignedIn() && isValidNoticeSettings(incoming()) &&
+        incoming().updatedBy == request.auth.uid && incoming().updatedAt == request.time && isAdmin();
+      allow update: if isSignedIn() && isValidNoticeSettings(incoming()) &&
+        incoming().updatedBy == request.auth.uid && incoming().updatedAt == request.time && isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'enabled', 'title', 'message', 'buttonText', 'telegramUrl',
+          'showEveryVisit', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /website_settings/vip {
+      allow get: if true;
+      allow create: if isSignedIn() && isValidVipSettings(incoming()) &&
+        incoming().updatedBy == request.auth.uid && incoming().updatedAt == request.time && isAdmin();
+      allow update: if isSignedIn() && isValidVipSettings(incoming()) &&
+        incoming().updatedBy == request.auth.uid && incoming().updatedAt == request.time && isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'enabled', 'packageName', 'priceBdt', 'durationDays',
+          'paymentNumber', 'paymentMethods', 'instructions',
+          'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /vip_requests/{requestId} {
+      allow get: if isValidId(requestId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isVerified() &&
+        isValidId(requestId) &&
+        isValidVipRequest(incoming()) &&
+        incoming().id == requestId &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().adminNote == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isSignedIn() &&
+        isValidId(requestId) &&
+        isValidVipRequest(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'durationDays', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(requestId) && isAdmin();
+    }
+
+    match /saved_videos/{uid}/items/{videoId} {
+      allow get: if isValidId(uid) && isValidId(videoId) && (isOwner(uid) || isAdmin());
+      allow list: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow create: if isSignedIn() && isValidId(uid) && isValidId(videoId) && isOwner(uid) &&
+        isValidSavedVideo(incoming()) && incoming().videoId == videoId && incoming().savedAt == request.time;
+      allow update: if isSignedIn() && isValidId(uid) && isValidId(videoId) && isOwner(uid) &&
+        isValidSavedVideo(incoming()) && incoming().videoId == existing().videoId &&
+        incoming().savedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['savedCategory', 'savedAt']);
+      allow delete: if isSignedIn() && isValidId(uid) && isValidId(videoId) && (isOwner(uid) || isAdmin());
+    }
+
+    match /watch_history/{uid}/items/{videoId} {
+      allow get: if isValidId(uid) && isValidId(videoId) && (isOwner(uid) || isAdmin());
+      allow list: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow create: if isSignedIn() && isValidId(uid) && isValidId(videoId) && isOwner(uid) &&
+        isValidWatchHistory(incoming()) && incoming().videoId == videoId && incoming().watchedAt == request.time;
+      allow update: if isSignedIn() && isValidId(uid) && isValidId(videoId) && isOwner(uid) &&
+        isValidWatchHistory(incoming()) && incoming().videoId == existing().videoId &&
+        incoming().watchedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'thumbnailUrl', 'duration', 'categoryName', 'watchedAt']);
+      allow delete: if isSignedIn() && isValidId(uid) && isValidId(videoId) && (isOwner(uid) || isAdmin());
+    }
+
+    match /admin_roles/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(uid) && isValidAdminRole(incoming()) &&
+        incoming().uid == uid && incoming().createdAt == request.time && isAdmin();
+      allow update: if isSignedIn() && isValidId(uid) && isValidAdminRole(incoming()) &&
+        incoming().uid == existing().uid && incoming().createdAt == existing().createdAt && isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'role', 'displayName']);
+      allow delete: if isSignedIn() && isValidId(uid) && isAdmin();
+    }
+
+    match /profiles/{uid} {
+      allow get: if isValidId(uid) && (resource == null || isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(uid) && isValidProfile(incoming()) &&
+        incoming().uid == request.auth.uid && incoming().uid == uid &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time &&
+        isVerified() &&
+        (
+          (incoming().role == 'viewer' && (!('vipActive' in incoming()) || incoming().vipActive == false)) ||
+          isAdmin()
+        );
+      allow update: if isSignedIn() && isValidId(uid) && isValidProfile(incoming()) &&
+        incoming().uid == existing().uid && incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isOwner(uid) && isVerified() &&
+            incoming().role == existing().role &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'updatedAt'])) ||
+          (isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'role', 'vipActive', 'vipExpiresAt', 'updatedAt']))
+        );
+      allow delete: if isSignedIn() && isValidId(uid) && isAdmin();
+    }
+  }
+}

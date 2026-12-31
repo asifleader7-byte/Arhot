@@ -1,0 +1,206 @@
+{
+  "entities": {
+    "Video": {
+      "title": "Video",
+      "description": "A streaming video entry managed by administrators and viewed by visitors.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 3000 },
+        "thumbnailUrl": { "type": "string", "maxLength": 2048 },
+        "videoUrl": { "type": "string", "minLength": 1, "maxLength": 2048 },
+        "categoryId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "categoryName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "duration": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "views": { "type": "integer" },
+        "status": { "type": "string", "enum": ["published", "draft"] },
+        "featured": { "type": "boolean" },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "description", "thumbnailUrl", "videoUrl", "categoryId", "categoryName", "duration", "views", "status", "featured", "ownerId", "createdAt", "updatedAt"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "A content category used to organize and filter videos.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "slug": { "type": "string", "minLength": 1, "maxLength": 60, "pattern": "^[a-z0-9\\-]+$" },
+        "description": { "type": "string", "maxLength": 300 },
+        "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "maxLength": 7 },
+        "order": { "type": "integer" },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "slug", "description", "color", "order", "ownerId", "createdAt", "updatedAt"]
+    },
+    "GeneralSettings": {
+      "title": "GeneralSettings",
+      "description": "Public branding, identity, and display settings managed by admins.",
+      "type": "object",
+      "properties": {
+        "siteName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "tagline": { "type": "string", "maxLength": 180 },
+        "footerText": { "type": "string", "maxLength": 240 },
+        "contactEmail": { "type": "string", "maxLength": 160 },
+        "logoUrl": { "type": "string", "maxLength": 2048 },
+        "logoText": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "showViews": { "type": "boolean" },
+        "allowSearch": { "type": "boolean" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["siteName", "tagline", "footerText", "contactEmail", "logoUrl", "logoText", "showViews", "allowSearch", "updatedBy", "updatedAt"]
+    },
+    "BackgroundSettings": {
+      "title": "BackgroundSettings",
+      "description": "Global dynamic background configuration controlled from the admin dashboard.",
+      "type": "object",
+      "properties": {
+        "imageUrl": { "type": "string", "maxLength": 2048 },
+        "enabled": { "type": "boolean" },
+        "opacity": { "type": "integer" },
+        "blur": { "type": "integer" },
+        "brightness": { "type": "integer" },
+        "overlayOpacity": { "type": "integer" },
+        "position": { "type": "string", "enum": ["center", "top", "bottom", "left", "right"] },
+        "size": { "type": "string", "enum": ["cover", "contain"] },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["imageUrl", "enabled", "opacity", "blur", "brightness", "overlayOpacity", "position", "size", "updatedBy", "updatedAt"]
+    },
+    "NoticeSettings": {
+      "title": "NoticeSettings",
+      "description": "Startup notice board popup settings including Telegram link.",
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "message": { "type": "string", "maxLength": 1500 },
+        "buttonText": { "type": "string", "maxLength": 60 },
+        "telegramUrl": { "type": "string", "maxLength": 1024 },
+        "showEveryVisit": { "type": "boolean" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["enabled", "title", "message", "buttonText", "telegramUrl", "showEveryVisit", "updatedBy", "updatedAt"]
+    },
+    "VipSettings": {
+      "title": "VipSettings",
+      "description": "Public VIP package pricing, duration, and payment number settings.",
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "packageName": { "type": "string", "maxLength": 80 },
+        "priceBdt": { "type": "integer" },
+        "durationDays": { "type": "integer" },
+        "paymentNumber": { "type": "string", "maxLength": 40 },
+        "paymentMethods": { "type": "string", "maxLength": 120 },
+        "instructions": { "type": "string", "maxLength": 1200 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["enabled", "packageName", "priceBdt", "durationDays", "paymentNumber", "paymentMethods", "instructions", "updatedBy", "updatedAt"]
+    },
+    "VipRequest": {
+      "title": "VipRequest",
+      "description": "User-submitted VIP payment verification request awaiting admin approval.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "userEmail": { "type": "string", "maxLength": 160 },
+        "userName": { "type": "string", "maxLength": 100 },
+        "senderNumber": { "type": "string", "minLength": 5, "maxLength": 30 },
+        "transactionId": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "amount": { "type": "integer" },
+        "paymentMethod": { "type": "string", "enum": ["bKash", "Nagad", "Rocket", "Other"] },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "adminNote": { "type": "string", "maxLength": 300 },
+        "durationDays": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "userEmail", "userName", "senderNumber", "transactionId", "amount", "paymentMethod", "status", "adminNote", "durationDays", "createdAt", "updatedAt"]
+    },
+    "SavedVideo": {
+      "title": "SavedVideo",
+      "description": "User bookmarked video entry organized by category.",
+      "type": "object",
+      "properties": {
+        "videoId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 140 },
+        "thumbnailUrl": { "type": "string", "maxLength": 2048 },
+        "duration": { "type": "string", "maxLength": 20 },
+        "categoryId": { "type": "string", "maxLength": 80 },
+        "categoryName": { "type": "string", "maxLength": 60 },
+        "savedCategory": { "type": "string", "maxLength": 60 },
+        "savedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["videoId", "title", "thumbnailUrl", "duration", "categoryId", "categoryName", "savedCategory", "savedAt"]
+    },
+    "WatchHistoryEntry": {
+      "title": "WatchHistoryEntry",
+      "description": "User watch history item for quick resume.",
+      "type": "object",
+      "properties": {
+        "videoId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 140 },
+        "thumbnailUrl": { "type": "string", "maxLength": 2048 },
+        "duration": { "type": "string", "maxLength": 20 },
+        "categoryName": { "type": "string", "maxLength": 60 },
+        "watchedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["videoId", "title", "thumbnailUrl", "duration", "categoryName", "watchedAt"]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Explicit administrator authorization record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 160 },
+        "role": { "type": "string", "enum": ["super_admin", "admin"] },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role", "displayName", "createdAt"]
+    },
+    "Profile": {
+      "title": "Profile",
+      "description": "Private user account profile containing role and VIP subscription state.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 160 },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "photoUrl": { "type": "string", "maxLength": 2048 },
+        "role": { "type": "string", "enum": ["viewer", "admin"] },
+        "vipActive": { "type": "boolean" },
+        "vipExpiresAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "photoUrl", "role", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/videos/{videoId}": { "schema": { "$ref": "#/entities/Video" }, "description": "Published and draft streaming video records." },
+    "/categories/{categoryId}": { "schema": { "$ref": "#/entities/Category" }, "description": "Video categories." },
+    "/website_settings/general": { "schema": { "$ref": "#/entities/GeneralSettings" }, "description": "General branding and display settings." },
+    "/website_settings/background": { "schema": { "$ref": "#/entities/BackgroundSettings" }, "description": "Dynamic background settings." },
+    "/website_settings/notice": { "schema": { "$ref": "#/entities/NoticeSettings" }, "description": "Startup notice board settings." },
+    "/website_settings/vip": { "schema": { "$ref": "#/entities/VipSettings" }, "description": "VIP pricing and payment number settings." },
+    "/vip_requests/{requestId}": { "schema": { "$ref": "#/entities/VipRequest" }, "description": "User VIP payment requests." },
+    "/saved_videos/{uid}/items/{videoId}": { "schema": { "$ref": "#/entities/SavedVideo" }, "description": "Owner-scoped saved videos." },
+    "/watch_history/{uid}/items/{videoId}": { "schema": { "$ref": "#/entities/WatchHistoryEntry" }, "description": "Owner-scoped watch history." },
+    "/admin_roles/{uid}": { "schema": { "$ref": "#/entities/AdminRole" }, "description": "Authorized admin roles." },
+    "/profiles/{uid}": { "schema": { "$ref": "#/entities/Profile" }, "description": "Private user profiles and VIP state." }
+  }
+}
