@@ -1,161 +1,165 @@
-export type VideoStatus = 'published' | 'draft';
-export type BackgroundPosition = 'center' | 'top' | 'bottom' | 'left' | 'right';
-export type BackgroundSize = 'cover' | 'contain';
-export type AdminRoleType = 'super_admin' | 'admin';
-export type PaymentMethod = 'bKash' | 'Nagad' | 'Rocket' | 'Other';
-export type VipRequestStatus = 'pending' | 'approved' | 'rejected';
+export type Language = 'en' | 'bn';
 
-export interface VideoItem {
+export type VerificationStatus = 'verified' | 'pending' | 'unverified' | 'warning';
+export type RiskLevel = 'low' | 'medium' | 'high' | 'unknown';
+export type RewardClaimStatus = 'pending' | 'approved' | 'rejected';
+export type ReportStatus = 'open' | 'reviewed' | 'resolved';
+export type ReportReason =
+  | 'broken_link'
+  | 'scam_suspicion'
+  | 'outdated_info'
+  | 'payment_issue'
+  | 'other';
+
+export interface SiteCategory {
   id: string;
-  title: string;
-  description: string;
-  thumbnailUrl: string;
-  videoUrl: string;
-  categoryId: string;
-  categoryName: string;
-  duration: string;
-  views: number;
-  status: VideoStatus;
-  featured: boolean;
-  ownerId: string;
-  createdAt?: string | null;
-  updatedAt?: string | null;
+  slug: string;
+  name: string;
+  nameBn?: string;
+  description?: string;
+  isInvestmentType: boolean;
+  sortOrder: number;
+  iconName?: string;
+  createdAtMs?: number;
 }
 
-export interface CategoryItem {
+export interface EarningSite {
   id: string;
   name: string;
-  slug: string;
+  logoUrl?: string;
   description: string;
-  color: string;
-  order: number;
-  ownerId: string;
-  createdAt?: string | null;
-  updatedAt?: string | null;
+  categoryId: string;
+  howItWorks?: string;
+  earningMethods: string[];
+  minimumWithdrawal?: string;
+  minimumWithdrawalUsd?: number;
+  paymentMethods: string[];
+  supportedCountries: string[];
+  ageRequirement?: string;
+  investmentRequired: boolean;
+  investmentDetails?: string;
+  feesInfo?: string;
+  riskLevel: RiskLevel;
+  riskInformation?: string;
+  paymentProofUrl?: string;
+  paymentProofNote?: string;
+  referralLink: string;
+  verificationStatus: VerificationStatus;
+  lastVerifiedDate?: string;
+  featured: boolean;
+  published: boolean;
+  createdAtMs?: number;
+  updatedAtMs?: number;
 }
 
-export interface GeneralSettings {
-  siteName: string;
-  tagline: string;
-  footerText: string;
-  contactEmail: string;
-  logoUrl: string;
-  logoText: string;
-  showViews: boolean;
-  allowSearch: boolean;
-  updatedBy?: string;
-  updatedAt?: string | null;
-}
-
-export interface BackgroundSettings {
-  imageUrl: string;
-  enabled: boolean;
-  opacity: number;
-  blur: number;
-  brightness: number;
-  overlayOpacity: number;
-  position: BackgroundPosition;
-  size: BackgroundSize;
-  updatedBy?: string;
-  updatedAt?: string | null;
-}
-
-export interface NoticeSettings {
-  enabled: boolean;
+export interface WatchEarnItem {
+  id: string;
   title: string;
-  message: string;
-  buttonText: string;
-  telegramUrl: string;
-  showEveryVisit: boolean;
-  updatedBy?: string;
-  updatedAt?: string | null;
+  description?: string;
+  mediaUrl: string;
+  thumbnailUrl?: string;
+  rewardPoints: number;
+  dailyLimit: number;
+  durationSeconds?: number;
+  rewardedAdApproved: boolean;
+  requiresManualReview?: boolean;
+  published: boolean;
+  createdAtMs?: number;
+  updatedAtMs?: number;
 }
 
-export interface VipSettings {
-  enabled: boolean;
-  packageName: string;
-  priceBdt: number;
-  durationDays: number;
-  paymentNumber: string;
-  paymentMethods: string;
-  instructions: string;
-  updatedBy?: string;
-  updatedAt?: string | null;
-}
-
-export interface VipRequestItem {
+export interface RewardClaim {
   id: string;
   userId: string;
-  userEmail: string;
-  userName: string;
-  senderNumber: string;
-  transactionId: string;
-  amount: number;
-  paymentMethod: PaymentMethod;
-  status: VipRequestStatus;
-  adminNote: string;
-  durationDays: number;
-  createdAt?: string | null;
-  updatedAt?: string | null;
+  username?: string;
+  itemId: string;
+  itemTitle: string;
+  rewardPoints: number;
+  claimDay: string;
+  status: RewardClaimStatus;
+  reviewNote?: string;
+  createdAtMs?: number;
+  updatedAtMs?: number;
 }
 
-export interface SavedVideoItem {
-  videoId: string;
+export interface NotificationItem {
+  id: string;
   title: string;
-  thumbnailUrl: string;
-  duration: string;
-  categoryId: string;
-  categoryName: string;
-  savedCategory: string;
-  savedAt: string;
+  message: string;
+  level: 'info' | 'warning' | 'success';
+  targetUserId?: string;
+  active: boolean;
+  createdAtMs?: number;
 }
 
-export interface WatchHistoryItem {
-  videoId: string;
-  title: string;
-  thumbnailUrl: string;
-  duration: string;
-  categoryName: string;
-  watchedAt: string;
-}
-
-export interface AdminRoleRecord {
-  uid: string;
-  email: string;
-  role: AdminRoleType;
-  displayName: string;
-  createdAt?: string | null;
+export interface UserReport {
+  id: string;
+  siteId: string;
+  siteName: string;
+  reporterId: string;
+  reporterName?: string;
+  reason: ReportReason;
+  details: string;
+  status: ReportStatus;
+  adminNote?: string;
+  createdAtMs?: number;
+  updatedAtMs?: number;
 }
 
 export interface UserProfile {
   uid: string;
-  email: string;
+  username: string;
   displayName: string;
-  photoUrl: string;
+  email?: string;
   role: 'viewer' | 'admin';
-  vipActive?: boolean;
-  vipExpiresAt?: string | null;
-  createdAt?: string | null;
-  updatedAt?: string | null;
+  country: string;
+  currency: string;
+  language: Language;
+  rewardPoints: number;
+  status: 'active' | 'suspended';
+  createdAtMs?: number;
+  updatedAtMs?: number;
 }
 
-export type AdminSection =
-  | 'overview'
-  | 'videos'
-  | 'categories'
-  | 'vip_requests'
-  | 'notice'
-  | 'background'
-  | 'settings'
-  | 'logo'
-  | 'featured'
-  | 'stats';
+export interface GeneralConfig {
+  brandName: string;
+  tagline: string;
+  taglineBn: string;
+  contactEmail: string;
+  disclaimer: string;
+  disclaimerBn: string;
+  updatedAtMs?: number;
+}
+
+export interface AdsConfig {
+  enabled: boolean;
+  preRedirectEnabled: boolean;
+  displaySeconds: number;
+  providerName: string;
+  adUnitLabel: string;
+  adSlotCode: string;
+  rewardedAdsEnabled: boolean;
+  updatedAtMs?: number;
+}
+
+export interface HomepageConfig {
+  heroEyebrow: string;
+  heroEyebrowBn: string;
+  heroTitle: string;
+  heroTitleBn: string;
+  heroSubtitle: string;
+  heroSubtitleBn: string;
+  featuredTitle: string;
+  featuredTitleBn: string;
+  noticeText: string;
+  noticeTextBn: string;
+  showNoticeBanner: boolean;
+  updatedAtMs?: number;
+}
 
 export type AppRoute =
-  | { view: 'home' }
-  | { view: 'saved' }
-  | { view: 'vip' }
-  | { view: 'history' }
-  | { view: 'profile' }
-  | { view: 'video'; videoId: string }
-  | { view: 'admin'; section: AdminSection };
+  | { view: 'home'; category?: string }
+  | { view: 'site'; siteId: string }
+  | { view: 'watch-earn' }
+  | { view: 'dashboard'; tab?: 'overview' | 'favorites' | 'rewards' | 'notifications' | 'settings' }
+  | { view: 'admin' };

@@ -60,6 +60,22 @@ export async function compressImageFile(
   });
 }
 
+function getStorageErrorHint(err: unknown): string {
+  const code = (err as { code?: string })?.code || '';
+  const msg = err instanceof Error ? err.message : '';
+  if (
+    code === 'storage/bucket-not-found' ||
+    code === 'storage/project-not-found' ||
+    /not found|404/i.test(msg)
+  ) {
+    return 'Firebase Storage এখনো চালু করা হয়নি। Firebase Console → Build → Storage → Get started চালু করে Rules পাবলিশ করুন।';
+  }
+  if (code === 'storage/unauthorized' || code === 'storage/unauthenticated') {
+    return 'Firebase Storage-এর অনুমতি (Rules) নেই। Storage → Rules-এ অ্যাডমিন আপলোড অনুমতি দিয়ে পাবলিশ করুন।';
+  }
+  return '';
+}
+
 async function uploadToFirebaseStorage(
   file: File,
   folder: MediaFolder,
@@ -108,11 +124,12 @@ async function uploadToFirebaseStorage(
 
 async function uploadToServerFallback(
   file: File,
+  storageHint: string,
   onProgress?: (pct: number) => void
 ): Promise<string> {
   const user = auth.currentUser;
   if (!user) {
-    throw new Error('Please sign in as administrator before uploading files.');
+    throw new Error('ফাইল আপলোড করার আগে অ্যাডমিন অ্যাকাউন্ট দিয়ে লগইন করুন।');
   }
   const token = await user.getIdToken();
 
@@ -131,19 +148,52 @@ async function uploadToServerFallback(
     };
 
     xhr.onload = () => {
-      try {
-        const data = JSON.parse(xhr.responseText || '{}') as { url?: string; error?: string };
-        if (xhr.status >= 200 && xhr.status < 300 && data.url) {
-          resolve(data.url);
-        } else {
-          reject(new Error(data.error || `Upload failed (${xhr.status})`));
+      const text = xhr.responseText || '';
+      const isJson =
+        (xhr.getResponseHeader('content-type') || '').includes('application/json') ||
+        text.trim().startsWith('{');
+
+      if (isJson) {
+        try {
+          const data = JSON.parse(text) as { url?: string; error?: string };
+          if (xhr.status >= 200 && xhr.status < 300 && data.url) {
+            resolve(data.url);
+            return;
+          }
+          reject(new Error(data.error || storageHint || `আপলোড ব্যর্থ হয়েছে (${xhr.status})`));
+          return;
+        } catch {
+          // Fall through to helpful error below
         }
-      } catch {
-        reject(new Error('Upload server returned an unexpected response.'));
       }
+
+      if (xhr.status === 413) {
+        reject(
+          new Error(
+            'ফাইলটি অনেক বড়। বড় ভিডিওর জন্য Firebase Storage বা Bunny/Cloudflare CDN ব্যবহার করুন।'
+          )
+        );
+        return;
+      }
+
+      if (storageHint) {
+        reject(new Error(storageHint));
+        return;
+      }
+
+      reject(
+        new Error(
+          `আপলোড সার্ভারে সংযোগ পাওয়া যায়নি (HTTP ${xhr.status || 0})। Firebase Console → Build → Storage চালু করে আবার চেষ্টা করুন, অথবা সরাসরি HTTPS লিঙ্ক ব্যবহার করুন।`
+        )
+      );
     };
 
-    xhr.onerror = () => reject(new Error('Network error while uploading file.'));
+    xhr.onerror = () =>
+      reject(
+        new Error(
+          storageHint || 'নেটওয়ার্ক সমস্যার কারণে ফাইল আপলোড করা যায়নি। আবার চেষ্টা করুন।'
+        )
+      );
     xhr.send(formData);
   });
 }
@@ -160,9 +210,10 @@ export async function uploadMediaFile(
   try {
     const url = await uploadToFirebaseStorage(processed, folder, onProgress);
     return { url, provider: 'firebase-storage' };
-  } catch {
+  } catch (storageErr) {
+    const hint = getStorageErrorHint(storageErr);
     onProgress?.(10);
-    const url = await uploadToServerFallback(processed, onProgress);
+    const url = await uploadToServerFallback(processed, hint, onProgress);
     return { url, provider: 'server-storage' };
   }
 }

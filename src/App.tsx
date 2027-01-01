@@ -1,888 +1,425 @@
-import {
-  createUserWithEmailAndPassword,
-  onAuthStateChanged,
-  sendEmailVerification,
-  sendPasswordResetEmail,
-  signInWithEmailAndPassword,
-  signInWithPopup,
-  signOut,
-  type User,
-} from 'firebase/auth';
-import { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { onAuthStateChanged, type User } from 'firebase/auth';
 import type {
-  AdminSection,
+  AdsConfig,
   AppRoute,
-  BackgroundSettings,
-  CategoryItem,
-  GeneralSettings,
-  NoticeSettings,
-  PaymentMethod,
-  SavedVideoItem,
+  EarningSite,
+  GeneralConfig,
+  HomepageConfig,
+  Language,
+  NotificationItem,
+  RewardClaim,
+  SiteCategory,
   UserProfile,
-  VideoItem,
-  VipRequestItem,
-  VipSettings,
-  WatchHistoryItem,
+  WatchEarnItem,
 } from './types';
-import type { AppLanguage } from './lib/i18n';
-import { auth, googleProvider } from './lib/firebase';
+import { evaluatePreRedirectAd } from './lib/adManager';
 import {
-  DEFAULT_BACKGROUND_SETTINGS,
-  DEFAULT_GENERAL_SETTINGS,
-  DEFAULT_NOTICE_SETTINGS,
-  DEFAULT_VIP_SETTINGS,
-  STARTER_CATEGORIES,
-  STARTER_VIDEOS,
-} from './lib/defaults';
-import {
-  approveVipRequest,
-  checkIsAdminUser,
-  clearWatchHistoryCloud,
-  createVideo,
-  deleteCategory,
-  deleteVideo,
-  fetchAllVideosAdmin,
-  fetchAllVipRequestsAdmin,
-  fetchBackgroundSettings,
-  fetchCategories,
-  fetchGeneralSettings,
-  fetchMyVipRequests,
-  fetchNoticeSettings,
-  fetchPublicVideos,
-  fetchSavedVideosCloud,
-  fetchVipSettings,
-  fetchWatchHistoryCloud,
-  isProfileVipCurrentlyActive,
-  readLocalSavedVideos,
-  readLocalWatchHistory,
-  recordWatchHistoryCloud,
-  rejectVipRequest,
-  removeSavedVideoCloud,
-  removeWatchHistoryCloud,
-  saveBackgroundSettings,
-  saveCategory,
-  saveGeneralSettings,
-  saveNoticeSettings,
-  saveVideoCloud,
-  saveVipSettings,
-  seedStarterLibrary,
-  submitVipRequest,
-  syncUserProfile,
-  updateMyDisplayName,
-  updateVideo,
-  writeLocalSavedVideos,
-  writeLocalWatchHistory,
+  ensureUserProfile,
+  fetchSiteConfigs,
+  listCategories,
+  listEarningSites,
+  listMyFavorites,
+  listMyRewardClaims,
+  listNotifications,
+  listWatchEarnItems,
+  toggleFavoriteSite,
+  verifyAdminAccess,
 } from './lib/dataService';
+import {
+  DEFAULT_ADS_CONFIG,
+  DEFAULT_CATEGORIES,
+  DEFAULT_GENERAL_CONFIG,
+  DEFAULT_HOMEPAGE_CONFIG,
+} from './lib/defaults';
+import { auth } from './lib/firebase';
+import { AdInterstitialModal } from './components/AdInterstitialModal';
+import { AuthModal } from './components/AuthModal';
+import { DashboardPage, type DashboardTab } from './components/DashboardPage';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { DynamicBackground } from './components/DynamicBackground';
-import { Navbar } from './components/Navbar';
-import { BottomNav } from './components/BottomNav';
-import { NoticeBoardModal } from './components/NoticeBoardModal';
-import { HomePage } from './components/HomePage';
-import { SavedVideosPage } from './components/SavedVideosPage';
-import { HistoryPage } from './components/HistoryPage';
-import { VipPage } from './components/VipPage';
-import { ProfilePage } from './components/ProfilePage';
-import { VideoWatchPage } from './components/VideoWatchPage';
 import { Footer } from './components/Footer';
-import { AdminLogin } from './components/admin/AdminLogin';
+import { HomePage } from './components/HomePage';
+import { LoadingState } from './components/LoadingState';
+import { MobileBottomNav } from './components/MobileBottomNav';
+import { SiteDetailPage } from './components/SiteDetailPage';
+import { TopNavbar } from './components/TopNavbar';
+import { WatchEarnPage } from './components/WatchEarnPage';
 import { AdminDashboard } from './components/admin/AdminDashboard';
+import { AdminLogin } from './components/admin/AdminLogin';
 
-const LANG_STORAGE_KEY = 'arhot_lang';
-const NOTICE_SEEN_KEY = 'arhot_notice_last_seen';
+const STORAGE_LANG = 'arhot_lang';
+const STORAGE_CURRENCY = 'arhot_currency';
+const STORAGE_COUNTRY = 'arhot_country';
 
-function parseRouteFromLocation(): AppRoute {
-  const path = window.location.pathname;
-  const hash = window.location.hash;
-
-  if (path === '/admin' || path.startsWith('/admin/') || hash.startsWith('#/admin')) {
-    return { view: 'admin', section: 'overview' };
+function parseRouteFromPath(pathname: string): AppRoute {
+  if (pathname.startsWith('/admin')) return { view: 'admin' };
+  if (pathname.startsWith('/watch-earn')) return { view: 'watch-earn' };
+  if (pathname.startsWith('/dashboard')) return { view: 'dashboard', tab: 'overview' };
+  if (pathname.startsWith('/site/')) {
+    const id = decodeURIComponent(pathname.slice(6).split('/')[0] || '');
+    if (id) return { view: 'site', siteId: id };
   }
-  if (path === '/saved' || hash === '#/saved') return { view: 'saved' };
-  if (path === '/vip' || hash === '#/vip') return { view: 'vip' };
-  if (path === '/history' || hash === '#/history') return { view: 'history' };
-  if (path === '/profile' || hash === '#/profile') return { view: 'profile' };
-
-  if (path.startsWith('/video/')) {
-    const id = decodeURIComponent(path.slice('/video/'.length).split('/')[0] || '');
-    if (id) return { view: 'video', videoId: id };
-  }
-  if (hash.startsWith('#/video/')) {
-    const id = decodeURIComponent(hash.slice('#/video/'.length).split('/')[0] || '');
-    if (id) return { view: 'video', videoId: id };
-  }
-
   return { view: 'home' };
 }
 
-function getInitialLanguage(): AppLanguage {
-  try {
-    const stored = window.localStorage.getItem(LANG_STORAGE_KEY);
-    if (stored === 'en' || stored === 'bn') return stored;
-  } catch {
-    // Ignore storage access issues
+function routeToPath(route: AppRoute): string {
+  switch (route.view) {
+    case 'admin':
+      return '/admin';
+    case 'watch-earn':
+      return '/watch-earn';
+    case 'dashboard':
+      return '/dashboard';
+    case 'site':
+      return `/site/${encodeURIComponent(route.siteId)}`;
+    default:
+      return '/';
   }
-  return 'bn';
 }
 
 function AppContent() {
-  const [route, setRoute] = useState<AppRoute>(() => parseRouteFromLocation());
-  const [language, setLanguage] = useState<AppLanguage>(() => getInitialLanguage());
-  const [searchQuery, setSearchQuery] = useState('');
-
-  // Auth & Profile state
-  const [authReady, setAuthReady] = useState(false);
-  const [user, setUser] = useState<User | null>(null);
-  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
-  const [isAdmin, setIsAdmin] = useState(false);
-  const [loginError, setLoginError] = useState('');
-
-  // Public & Settings state
-  const [loadingPublic, setLoadingPublic] = useState(true);
-  const [loadNotice, setLoadNotice] = useState('');
-  const [publicVideos, setPublicVideos] = useState<VideoItem[]>(STARTER_VIDEOS);
-  const [adminVideos, setAdminVideos] = useState<VideoItem[]>([]);
-  const [categories, setCategories] = useState<CategoryItem[]>(STARTER_CATEGORIES);
-  const [generalSettings, setGeneralSettings] = useState<GeneralSettings>(DEFAULT_GENERAL_SETTINGS);
-  const [backgroundSettings, setBackgroundSettings] = useState<BackgroundSettings>(
-    DEFAULT_BACKGROUND_SETTINGS
+  const [route, setRoute] = useState<AppRoute>(() =>
+    parseRouteFromPath(window.location.pathname)
   );
-  const [noticeSettings, setNoticeSettings] = useState<NoticeSettings>(DEFAULT_NOTICE_SETTINGS);
-  const [vipSettings, setVipSettings] = useState<VipSettings>(DEFAULT_VIP_SETTINGS);
-  const [previewBackground, setPreviewBackground] = useState<BackgroundSettings | null>(null);
-  const [isUsingDatabaseCatalog, setIsUsingDatabaseCatalog] = useState(false);
-
-  // Notice modal state
-  const [showNoticeModal, setShowNoticeModal] = useState(false);
-  const [noticeDismissedThisSession, setNoticeDismissedThisSession] = useState(false);
-
-  // User Saved Videos, Watch History, VIP Requests
-  const [savedVideos, setSavedVideos] = useState<SavedVideoItem[]>(() => readLocalSavedVideos());
-  const [watchHistory, setWatchHistory] = useState<WatchHistoryItem[]>(() => readLocalWatchHistory());
-  const [myVipRequests, setMyVipRequests] = useState<VipRequestItem[]>([]);
-  const [allVipRequests, setAllVipRequests] = useState<VipRequestItem[]>([]);
-
-  const isVipActive = isProfileVipCurrentlyActive(userProfile);
-
-  const handleLanguageChange = useCallback((nextLang: AppLanguage) => {
-    setLanguage(nextLang);
+  const [lang, setLang] = useState<Language>(() => {
     try {
-      window.localStorage.setItem(LANG_STORAGE_KEY, nextLang);
+      return localStorage.getItem(STORAGE_LANG) === 'bn' ? 'bn' : 'en';
     } catch {
-      // Ignore storage access issues
+      return 'en';
     }
-  }, []);
+  });
+  const [currency, setCurrency] = useState<string>(() => {
+    try {
+      return localStorage.getItem(STORAGE_CURRENCY) || 'USD';
+    } catch {
+      return 'USD';
+    }
+  });
+  const [country, setCountry] = useState<string>(() => {
+    try {
+      return localStorage.getItem(STORAGE_COUNTRY) || 'GLOBAL';
+    } catch {
+      return 'GLOBAL';
+    }
+  });
+
+  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+
+  const [loadingData, setLoadingData] = useState(true);
+  const [categories, setCategories] = useState<SiteCategory[]>(DEFAULT_CATEGORIES);
+  const [sites, setSites] = useState<EarningSite[]>([]);
+  const [watchItems, setWatchItems] = useState<WatchEarnItem[]>([]);
+  const [general, setGeneral] = useState<GeneralConfig>(DEFAULT_GENERAL_CONFIG);
+  const [adsConfig, setAdsConfig] = useState<AdsConfig>(DEFAULT_ADS_CONFIG);
+  const [homepage, setHomepage] = useState<HomepageConfig>(DEFAULT_HOMEPAGE_CONFIG);
+  const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
+  const [claims, setClaims] = useState<RewardClaim[]>([]);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [pendingAdRedirect, setPendingAdRedirect] = useState<{
+    siteName: string;
+    targetUrl: string;
+  } | null>(null);
 
   const navigate = useCallback((next: AppRoute) => {
     setRoute(next);
-    let url = '/';
-    if (next.view === 'video') url = `/video/${encodeURIComponent(next.videoId)}`;
-    else if (next.view === 'saved') url = '/saved';
-    else if (next.view === 'vip') url = '/vip';
-    else if (next.view === 'history') url = '/history';
-    else if (next.view === 'profile') url = '/profile';
-    else if (next.view === 'admin') url = '/admin';
-
-    if (window.location.pathname !== url) {
-      window.history.pushState({}, '', url);
+    const nextPath = routeToPath(next);
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState({}, '', nextPath);
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
-  const navigateView = useCallback(
-    (view: 'home' | 'saved' | 'vip' | 'history' | 'profile') => {
-      setPreviewBackground(null);
-      navigate({ view });
-    },
-    [navigate]
-  );
-
   useEffect(() => {
-    const onPopState = () => setRoute(parseRouteFromLocation());
-    window.addEventListener('popstate', onPopState);
-    window.addEventListener('hashchange', onPopState);
-    return () => {
-      window.removeEventListener('popstate', onPopState);
-      window.removeEventListener('hashchange', onPopState);
-    };
+    const onPop = () => setRoute(parseRouteFromPath(window.location.pathname));
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
   }, []);
 
-  // Load public catalog & settings once on mount
   const loadPublicData = useCallback(async () => {
-    setLoadingPublic(true);
-    setLoadNotice('');
+    setLoadingData(true);
     try {
-      const [genRes, bgRes, noticeRes, vipRes, catRes, vidRes] = await Promise.allSettled([
-        fetchGeneralSettings(),
-        fetchBackgroundSettings(),
-        fetchNoticeSettings(),
-        fetchVipSettings(),
-        fetchCategories(),
-        fetchPublicVideos(),
+      const [cats, publicSites, watch, cfg, notifs] = await Promise.all([
+        listCategories(),
+        listEarningSites(false),
+        listWatchEarnItems(false),
+        fetchSiteConfigs(),
+        listNotifications(authUser?.uid || null, false),
       ]);
-
-      if (genRes.status === 'fulfilled') setGeneralSettings(genRes.value);
-      if (bgRes.status === 'fulfilled') setBackgroundSettings(bgRes.value);
-      if (noticeRes.status === 'fulfilled') setNoticeSettings(noticeRes.value);
-      if (vipRes.status === 'fulfilled') setVipSettings(vipRes.value);
-      if (catRes.status === 'fulfilled') setCategories(catRes.value.items);
-      if (vidRes.status === 'fulfilled') {
-        setPublicVideos(vidRes.value.items);
-        setIsUsingDatabaseCatalog(vidRes.value.fromDatabase);
-      }
-
-      if (vidRes.status === 'rejected' && catRes.status === 'rejected') {
-        setLoadNotice(
-          language === 'bn'
-            ? 'ক্লাউড ডাটাবেসে সংযুক্ত হচ্ছে—এই মুহূর্তে প্রাথমিক ভিডিও লাইব্রেরি দেখানো হচ্ছে।'
-            : 'Showing starter library while reconnecting to the cloud database.'
-        );
-      }
+      setCategories(cats);
+      setSites(publicSites);
+      setWatchItems(watch);
+      setGeneral(cfg.general);
+      setAdsConfig(cfg.ads);
+      setHomepage(cfg.homepage);
+      setNotifications(notifs);
     } finally {
-      setLoadingPublic(false);
+      setLoadingData(false);
     }
-  }, [language]);
+  }, [authUser?.uid]);
 
   useEffect(() => {
     void loadPublicData();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [loadPublicData]);
 
-  // Trigger Startup Notice Board once public settings finish loading
-  useEffect(() => {
-    if (loadingPublic || route.view === 'admin' || noticeDismissedThisSession) return;
-    if (!noticeSettings.enabled) {
-      setShowNoticeModal(false);
-      return;
-    }
-    if (noticeSettings.showEveryVisit) {
-      setShowNoticeModal(true);
-      return;
-    }
-    try {
-      const lastSeen = window.localStorage.getItem(NOTICE_SEEN_KEY);
-      const today = new Date().toISOString().slice(0, 10);
-      if (lastSeen !== today) {
-        setShowNoticeModal(true);
-      }
-    } catch {
-      setShowNoticeModal(true);
-    }
-  }, [loadingPublic, route.view, noticeSettings.enabled, noticeSettings.showEveryVisit, noticeDismissedThisSession]);
-
-  const handleCloseNotice = () => {
-    setShowNoticeModal(false);
-    setNoticeDismissedThisSession(true);
-    try {
-      window.localStorage.setItem(NOTICE_SEEN_KEY, new Date().toISOString().slice(0, 10));
-    } catch {
-      // Ignore storage access issues
-    }
-  };
-
-  // Auth listener & user-scoped data sync
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
-      setUser(nextUser);
-      setLoginError('');
-      if (!nextUser) {
-        setIsAdmin(false);
-        setUserProfile(null);
-        setAdminVideos([]);
-        setMyVipRequests([]);
-        setAllVipRequests([]);
-        setSavedVideos(readLocalSavedVideos());
-        setWatchHistory(readLocalWatchHistory());
-        setAuthReady(true);
-        return;
-      }
+  const loadUserPrivateData = useCallback(
+    async (user: User) => {
       try {
-        const adminOk = await checkIsAdminUser(nextUser);
-        setIsAdmin(adminOk);
-        const syncedProfile = await syncUserProfile(nextUser, adminOk);
-        setUserProfile(syncedProfile);
-
-        const [cloudSavedRes, cloudHistRes, myVipRes] = await Promise.allSettled([
-          fetchSavedVideosCloud(nextUser.uid),
-          fetchWatchHistoryCloud(nextUser.uid),
-          fetchMyVipRequests(nextUser.uid),
+        const [prof, favs, myClaims, notifs, adminOk] = await Promise.all([
+          ensureUserProfile(user, { country, currency, language: lang }),
+          listMyFavorites(user.uid),
+          listMyRewardClaims(user.uid),
+          listNotifications(user.uid, false),
+          verifyAdminAccess(user),
         ]);
-
-        if (cloudSavedRes.status === 'fulfilled') setSavedVideos(cloudSavedRes.value);
-        if (cloudHistRes.status === 'fulfilled') setWatchHistory(cloudHistRes.value);
-        if (myVipRes.status === 'fulfilled') setMyVipRequests(myVipRes.value);
-
-        if (adminOk) {
-          const [allVidsRes, allVipsRes] = await Promise.allSettled([
-            fetchAllVideosAdmin(),
-            fetchAllVipRequestsAdmin(),
-          ]);
-          if (allVidsRes.status === 'fulfilled') {
-            setAdminVideos(allVidsRes.value);
-            if (allVidsRes.value.length > 0) setIsUsingDatabaseCatalog(true);
-          }
-          if (allVipsRes.status === 'fulfilled') {
-            setAllVipRequests(allVipsRes.value);
-          }
-        }
-      } catch {
-        setIsAdmin(false);
-      } finally {
-        setAuthReady(true);
+        setProfile(prof);
+        setFavoriteIds(new Set(favs));
+        setClaims(myClaims);
+        setNotifications(notifs);
+        setIsAdmin(adminOk);
+        if (prof.language) setLang(prof.language);
+        if (prof.currency) setCurrency(prof.currency);
+        if (prof.country) setCountry(prof.country);
+      } catch (err) {
+        console.error('Failed loading user profile:', err);
       }
-    });
-    return unsubscribe;
-  }, []);
+    },
+    [country, currency, lang]
+  );
 
-  // Sync browser tab title
   useEffect(() => {
-    document.title = `${generalSettings.siteName || 'A.R.HOT🫦'} — প্রিমিয়াম নিয়ন স্ট্রিমিং`;
-  }, [generalSettings.siteName]);
-
-  // Auto-record watch history whenever opening a valid video
-  useEffect(() => {
-    if (route.view !== 'video') return;
-    const vid =
-      publicVideos.find((v) => v.id === route.videoId) ||
-      adminVideos.find((v) => v.id === route.videoId);
-    if (!vid) return;
-
-    const entry: WatchHistoryItem = {
-      videoId: vid.id,
-      title: vid.title,
-      thumbnailUrl: vid.thumbnailUrl,
-      duration: vid.duration,
-      categoryName: vid.categoryName,
-      watchedAt: new Date().toISOString(),
-    };
-
-    setWatchHistory((prev) => {
-      const next = [entry, ...prev.filter((h) => h.videoId !== vid.id)].slice(0, 100);
-      if (!user) writeLocalWatchHistory(next);
-      return next;
-    });
-
-    if (user) {
-      void recordWatchHistoryCloud(user.uid, vid);
-    }
-  }, [route, publicVideos, adminVideos, user]);
-
-  const handleGoogleSignIn = async () => {
-    setLoginError('');
-    try {
-      await signInWithPopup(auth, googleProvider);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Sign-in failed.';
-      if (!msg.includes('popup-closed-by-user')) {
-        setLoginError(
-          language === 'bn'
-            ? 'Google লগইন সম্পন্ন করা যায়নি। পপআপ অনুমতি দিয়ে আবার চেষ্টা করুন।'
-            : 'Unable to complete Google sign-in. Please allow popups and try again.'
-        );
-      }
-    }
-  };
-
-  const handleAdminEmailPasswordAuth = async (
-    email: string,
-    password: string,
-    mode: 'login' | 'register'
-  ) => {
-    setLoginError('');
-    try {
-      if (mode === 'register') {
-        const cred = await createUserWithEmailAndPassword(auth, email, password);
-        await sendEmailVerification(cred.user);
+    const unsub = onAuthStateChanged(auth, async (user) => {
+      setAuthUser(user);
+      if (user) {
+        await loadUserPrivateData(user);
       } else {
-        await signInWithEmailAndPassword(auth, email, password);
+        setProfile(null);
+        setFavoriteIds(new Set());
+        setClaims([]);
+        setIsAdmin(false);
       }
-    } catch (err) {
-      const code = (err as { code?: string })?.code || '';
-      if (code === 'auth/email-already-in-use') {
-        throw new Error('এই জিমেইলে আগে থেকেই অ্যাকাউন্ট আছে—লগইন ট্যাব থেকে পাসওয়ার্ড দিন।');
-      }
-      if (code === 'auth/invalid-credential' || code === 'auth/wrong-password') {
-        throw new Error('ইমেইল বা পাসওয়ার্ড ভুল হয়েছে।');
-      }
-      if (code === 'auth/operation-not-allowed') {
-        throw new Error(
-          'Firebase Console → Authentication → Sign-in method থেকে Email/Password চালু করুন।'
-        );
-      }
-      throw new Error('লগইন করা যায়নি। আবার চেষ্টা করুন।');
+      setAuthReady(true);
+    });
+    return unsub;
+  }, [loadUserPrivateData]);
+
+  const handleToggleLang = () => {
+    const next: Language = lang === 'en' ? 'bn' : 'en';
+    setLang(next);
+    try {
+      localStorage.setItem(STORAGE_LANG, next);
+    } catch {
+      // ignore
     }
   };
 
-  const handleAdminResetPassword = async (email: string) => {
-    await sendPasswordResetEmail(auth, email);
-  };
-
-  const handleResendVerification = async () => {
-    if (!auth.currentUser) throw new Error('আগে লগইন করুন।');
-    await sendEmailVerification(auth.currentUser);
-  };
-
-  const handleRefreshAuth = async () => {
-    if (!auth.currentUser) return;
-    await auth.currentUser.reload();
-    const refreshed = auth.currentUser;
-    setUser(refreshed);
-    const adminOk = await checkIsAdminUser(refreshed);
-    setIsAdmin(adminOk);
-    if (adminOk) {
-      const syncedProfile = await syncUserProfile(refreshed, true);
-      setUserProfile(syncedProfile);
-      const [allVidsRes, allVipsRes] = await Promise.allSettled([
-        fetchAllVideosAdmin(),
-        fetchAllVipRequestsAdmin(),
-      ]);
-      if (allVidsRes.status === 'fulfilled') setAdminVideos(allVidsRes.value);
-      if (allVipsRes.status === 'fulfilled') setAllVipRequests(allVipsRes.value);
+  const handleToggleFavorite = async (siteId: string) => {
+    if (!authUser) {
+      setAuthModalOpen(true);
+      return;
     }
-  };
-
-  const handleUpdateDisplayName = async (nextName: string) => {
-    if (!user) return;
-    const saved = await updateMyDisplayName(user.uid, nextName);
-    setUserProfile((prev) => (prev ? { ...prev, displayName: saved } : prev));
-  };
-
-  const handleSignOut = async () => {
-    await signOut(auth);
-    setPreviewBackground(null);
-    if (route.view === 'admin') {
-      navigate({ view: 'home' });
-    }
-  };
-
-  // Saved video handlers
-  const handleSaveVideo = async (video: VideoItem, savedCategory: string) => {
-    const newItem: SavedVideoItem = {
-      videoId: video.id,
-      title: video.title,
-      thumbnailUrl: video.thumbnailUrl,
-      duration: video.duration,
-      categoryId: video.categoryId,
-      categoryName: video.categoryName,
-      savedCategory,
-      savedAt: new Date().toISOString(),
-    };
-    setSavedVideos((prev) => {
-      const next = [newItem, ...prev.filter((s) => s.videoId !== video.id)];
-      if (!user) writeLocalSavedVideos(next);
+    const shouldSave = !favoriteIds.has(siteId);
+    setFavoriteIds((prev) => {
+      const next = new Set(prev);
+      if (shouldSave) next.add(siteId);
+      else next.delete(siteId);
       return next;
     });
-    if (user) {
-      try {
-        await saveVideoCloud(user.uid, video, savedCategory);
-      } catch (err) {
-        console.warn('Could not sync saved video to cloud:', err);
-      }
+    try {
+      await toggleFavoriteSite(authUser.uid, siteId, shouldSave);
+    } catch {
+      // revert on error
+      setFavoriteIds((prev) => {
+        const next = new Set(prev);
+        if (shouldSave) next.delete(siteId);
+        else next.add(siteId);
+        return next;
+      });
     }
   };
 
-  const handleRemoveSaved = async (videoId: string) => {
-    setSavedVideos((prev) => {
-      const next = prev.filter((s) => s.videoId !== videoId);
-      if (!user) writeLocalSavedVideos(next);
-      return next;
+  const handleRegisterNow = (site: EarningSite) => {
+    const decision = evaluatePreRedirectAd(site.referralLink, adsConfig);
+    if (!decision) return;
+    setPendingAdRedirect({
+      siteName: site.name,
+      targetUrl: decision.targetUrl,
     });
-    if (user) {
-      try {
-        await removeSavedVideoCloud(user.uid, videoId);
-      } catch (err) {
-        console.warn('Could not remove saved video from cloud:', err);
-      }
-    }
   };
 
-  // Watch history handlers
-  const handleRemoveHistory = async (videoId: string) => {
-    setWatchHistory((prev) => {
-      const next = prev.filter((h) => h.videoId !== videoId);
-      if (!user) writeLocalWatchHistory(next);
-      return next;
-    });
-    if (user) {
-      try {
-        await removeWatchHistoryCloud(user.uid, videoId);
-      } catch (err) {
-        console.warn('Could not remove history item from cloud:', err);
-      }
-    }
-  };
+  const categoryMap = useMemo(
+    () => new Map(categories.map((c) => [c.id, c])),
+    [categories]
+  );
 
-  const handleClearHistory = async () => {
-    const ids = watchHistory.map((h) => h.videoId);
-    setWatchHistory([]);
-    if (!user) {
-      writeLocalWatchHistory([]);
-    } else if (ids.length > 0) {
-      try {
-        await clearWatchHistoryCloud(user.uid, ids);
-      } catch (err) {
-        console.warn('Could not clear cloud history:', err);
-      }
-    }
-  };
+  const activeSite =
+    route.view === 'site' ? sites.find((s) => s.id === route.siteId) || null : null;
 
-  // User VIP Request submission
-  const handleSubmitVipRequest = async (input: {
-    senderNumber: string;
-    transactionId: string;
-    amount: number;
-    paymentMethod: PaymentMethod;
-  }) => {
-    if (!user) throw new Error('লগইন করা প্রয়োজন।');
-    const created = await submitVipRequest(user, input, vipSettings.durationDays);
-    setMyVipRequests((prev) => [created, ...prev]);
-    if (isAdmin) {
-      setAllVipRequests((prev) => [created, ...prev]);
-    }
-  };
-
-  // Admin handlers
-  const refreshAfterAdminWrite = useCallback(async () => {
-    const [allVids, pubVids, cats] = await Promise.all([
-      fetchAllVideosAdmin(),
-      fetchPublicVideos(),
-      fetchCategories(),
-    ]);
-    setAdminVideos(allVids);
-    setPublicVideos(pubVids.items);
-    setCategories(cats.items);
-    setIsUsingDatabaseCatalog(allVids.length > 0 || pubVids.fromDatabase);
-  }, []);
-
-  const handleCreateVideo = async (
-    input: Omit<VideoItem, 'ownerId' | 'createdAt' | 'updatedAt'>
-  ) => {
-    if (!user || !isAdmin) throw new Error('Administrator authorization required.');
-    await createVideo(input, user.uid);
-    await refreshAfterAdminWrite();
-  };
-
-  const handleUpdateVideo = async (
-    videoId: string,
-    updates: Partial<
-      Pick<
-        VideoItem,
-        | 'title'
-        | 'description'
-        | 'thumbnailUrl'
-        | 'videoUrl'
-        | 'categoryId'
-        | 'categoryName'
-        | 'duration'
-        | 'views'
-        | 'status'
-        | 'featured'
-      >
-    >
-  ) => {
-    if (!user || !isAdmin) throw new Error('Administrator authorization required.');
-    await updateVideo(videoId, updates);
-    await refreshAfterAdminWrite();
-  };
-
-  const handleDeleteVideo = async (videoId: string) => {
-    if (!user || !isAdmin) throw new Error('Administrator authorization required.');
-    await deleteVideo(videoId);
-    await refreshAfterAdminWrite();
-  };
-
-  const handleSaveCategory = async (
-    input: Omit<CategoryItem, 'ownerId' | 'createdAt' | 'updatedAt'>,
-    isExisting: boolean
-  ) => {
-    if (!user || !isAdmin) throw new Error('Administrator authorization required.');
-    await saveCategory(input, user.uid, isExisting);
-    const cats = await fetchCategories();
-    setCategories(cats.items);
-  };
-
-  const handleDeleteCategory = async (categoryId: string) => {
-    if (!user || !isAdmin) throw new Error('Administrator authorization required.');
-    await deleteCategory(categoryId);
-    const cats = await fetchCategories();
-    setCategories(cats.items);
-  };
-
-  const handleSaveBackground = async (next: BackgroundSettings) => {
-    if (!user || !isAdmin) throw new Error('Administrator authorization required.');
-    const saved = await saveBackgroundSettings(next, user.uid);
-    setBackgroundSettings(saved);
-    setPreviewBackground(null);
-  };
-
-  const handleSaveGeneral = async (next: GeneralSettings) => {
-    if (!user || !isAdmin) throw new Error('Administrator authorization required.');
-    const saved = await saveGeneralSettings(next, user.uid);
-    setGeneralSettings(saved);
-  };
-
-  const handleSaveNotice = async (next: NoticeSettings) => {
-    if (!user || !isAdmin) throw new Error('Administrator authorization required.');
-    const saved = await saveNoticeSettings(next, user.uid);
-    setNoticeSettings(saved);
-  };
-
-  const handleSaveVipSettings = async (next: VipSettings) => {
-    if (!user || !isAdmin) throw new Error('Administrator authorization required.');
-    const saved = await saveVipSettings(next, user.uid);
-    setVipSettings(saved);
-  };
-
-  const handleApproveVipRequest = async (reqItem: VipRequestItem, note?: string) => {
-    if (!user || !isAdmin) throw new Error('Administrator authorization required.');
-    const expiresAt = await approveVipRequest(reqItem, note || '');
-    const refreshed = await fetchAllVipRequestsAdmin();
-    setAllVipRequests(refreshed);
-    if (reqItem.userId === user.uid) {
-      setUserProfile((prev) =>
-        prev ? { ...prev, vipActive: true, vipExpiresAt: expiresAt } : prev
-      );
-      setMyVipRequests((prev) =>
-        prev.map((r) =>
-          r.id === reqItem.id ? { ...r, status: 'approved', adminNote: note || '' } : r
-        )
-      );
-    }
-  };
-
-  const handleRejectVipRequest = async (reqItem: VipRequestItem, note?: string) => {
-    if (!user || !isAdmin) throw new Error('Administrator authorization required.');
-    await rejectVipRequest(reqItem, note || '');
-    const refreshed = await fetchAllVipRequestsAdmin();
-    setAllVipRequests(refreshed);
-    if (reqItem.userId === user.uid) {
-      setMyVipRequests((prev) =>
-        prev.map((r) =>
-          r.id === reqItem.id ? { ...r, status: 'rejected', adminNote: note || '' } : r
-        )
-      );
-    }
-  };
-
-  const handleSeedLibrary = async () => {
-    if (!user || !isAdmin) throw new Error('Administrator authorization required.');
-    await seedStarterLibrary(user.uid);
-    await Promise.all([loadPublicData(), refreshAfterAdminWrite()]);
-  };
-
-  const effectiveBackground = previewBackground || backgroundSettings;
-
-  // Dedicated Hidden Admin Route (never linked anywhere for ordinary visitors)
+  // Private Admin Route (/admin — never linked in public UI)
   if (route.view === 'admin') {
-    if (!authReady || !user || !isAdmin) {
+    if (!authReady) {
+      return <LoadingState label="Checking admin access..." />;
+    }
+    if (!authUser || !isAdmin) {
       return (
-        <>
-          <DynamicBackground settings={effectiveBackground} />
-          <AdminLogin
-            user={user}
-            authLoading={!authReady}
-            isAuthorizedAdmin={isAdmin}
-            loginError={loginError}
-            onGoogleSignIn={() => void handleGoogleSignIn()}
-            onEmailPasswordAuth={handleAdminEmailPasswordAuth}
-            onResetPassword={handleAdminResetPassword}
-            onResendVerification={handleResendVerification}
-            onRefreshAuth={handleRefreshAuth}
-            onSignOut={() => void handleSignOut()}
-            onReturnPublic={() => navigate({ view: 'home' })}
-          />
-        </>
+        <AdminLogin
+          currentUserEmail={authUser?.email}
+          onSuccess={async () => {
+            if (auth.currentUser) {
+              const ok = await verifyAdminAccess(auth.currentUser);
+              setIsAdmin(ok);
+            }
+          }}
+          onBackHome={() => navigate({ view: 'home' })}
+        />
       );
     }
-
     return (
-      <>
-        <DynamicBackground settings={effectiveBackground} />
-        <AdminDashboard
-          user={user}
-          activeSection={route.section}
-          onSectionChange={(section: AdminSection) => setRoute({ view: 'admin', section })}
-          videos={adminVideos.length > 0 || isUsingDatabaseCatalog ? adminVideos : []}
-          categories={categories}
-          generalSettings={generalSettings}
-          backgroundSettings={backgroundSettings}
-          noticeSettings={noticeSettings}
-          vipSettings={vipSettings}
-          vipRequests={allVipRequests}
-          isUsingDatabaseCatalog={isUsingDatabaseCatalog}
-          onPreviewBackground={setPreviewBackground}
-          onSaveBackground={handleSaveBackground}
-          onSaveGeneral={handleSaveGeneral}
-          onSaveNotice={handleSaveNotice}
-          onSaveVipSettings={handleSaveVipSettings}
-          onApproveVipRequest={handleApproveVipRequest}
-          onRejectVipRequest={handleRejectVipRequest}
-          onCreateVideo={handleCreateVideo}
-          onUpdateVideo={handleUpdateVideo}
-          onDeleteVideo={handleDeleteVideo}
-          onSaveCategory={handleSaveCategory}
-          onDeleteCategory={handleDeleteCategory}
-          onSeedLibrary={handleSeedLibrary}
-          onSignOut={() => void handleSignOut()}
-          onViewPublicSite={() => navigate({ view: 'home' })}
-        />
-      </>
+      <AdminDashboard
+        onBackHome={() => navigate({ view: 'home' })}
+        onPublicDataChanged={() => void loadPublicData()}
+      />
     );
   }
 
-  // Public Streaming Shell (5 main views + Video Watch page)
-  const selectedVideo =
-    route.view === 'video'
-      ? publicVideos.find((v) => v.id === route.videoId) ||
-        adminVideos.find((v) => v.id === route.videoId) ||
-        null
-      : null;
-
-  const savedRecord =
-    selectedVideo ? savedVideos.find((s) => s.videoId === selectedVideo.id) || null : null;
-
   return (
-    <div className="min-h-screen flex flex-col">
-      <DynamicBackground settings={effectiveBackground} />
-      <Navbar
-        logoUrl={generalSettings.logoUrl}
-        logoText={generalSettings.logoText}
-        allowSearch={generalSettings.allowSearch}
-        searchQuery={searchQuery}
-        language={language}
-        currentView={route.view}
-        onLanguageChange={handleLanguageChange}
-        onSearchChange={(q) => {
-          setSearchQuery(q);
-          if (q.trim() && route.view !== 'home') navigate({ view: 'home' });
-        }}
-        onNavigateView={navigateView}
-        showAdminShortcut={isAdmin}
-        onOpenAdmin={() => navigate({ view: 'admin', section: 'overview' })}
+    <div className="flex min-h-screen flex-col">
+      <TopNavbar
+        brandName={general.brandName || 'ARHOT'}
+        route={route}
+        lang={lang}
+        profile={profile}
+        onNavigate={navigate}
+        onToggleLang={handleToggleLang}
+        onOpenAuth={() => setAuthModalOpen(true)}
       />
 
-      {route.view === 'home' && loadNotice && (
-        <div className="relative z-10 max-w-[1380px] mx-auto w-full px-4 sm:px-6 lg:px-8 pt-4">
-          <div className="rounded-xl bg-[#F5C451]/12 border border-[#F5C451]/35 px-4 py-2.5 text-xs text-amber-100">
-            {loadNotice}
-          </div>
-        </div>
-      )}
-
-      <div className="flex-1">
+      <main className="flex-1">
         {route.view === 'home' && (
           <HomePage
-            videos={publicVideos}
+            sites={sites}
             categories={categories}
-            settings={generalSettings}
-            loading={loadingPublic}
-            searchQuery={searchQuery}
-            language={language}
-            onClearSearch={() => setSearchQuery('')}
-            onSelectVideo={(id) => navigate({ view: 'video', videoId: id })}
+            homepage={homepage}
+            loading={loadingData}
+            lang={lang}
+            currency={currency}
+            initialCategory={route.category}
+            favoriteIds={favoriteIds}
+            onToggleFavorite={(id) => void handleToggleFavorite(id)}
+            onViewDetails={(siteId) => navigate({ view: 'site', siteId })}
+            onRegisterNow={handleRegisterNow}
+            onOpenWatchEarn={() => navigate({ view: 'watch-earn' })}
           />
         )}
 
-        {route.view === 'saved' && (
-          <SavedVideosPage
-            savedVideos={savedVideos}
-            language={language}
-            isVipActive={isVipActive}
-            vipSettings={vipSettings}
-            onRemove={(id) => void handleRemoveSaved(id)}
-            onPlayVideo={(id) => navigate({ view: 'video', videoId: id })}
-            onGoVip={() => navigate({ view: 'vip' })}
-            onGoHome={() => navigate({ view: 'home' })}
-          />
-        )}
-
-        {route.view === 'vip' && (
-          <VipPage
-            user={user}
-            profile={userProfile}
-            vipSettings={vipSettings}
-            myRequests={myVipRequests}
-            isVipActive={isVipActive}
-            language={language}
-            onGoogleSignIn={() => void handleGoogleSignIn()}
-            onSubmitRequest={handleSubmitVipRequest}
-          />
-        )}
-
-        {route.view === 'history' && (
-          <HistoryPage
-            history={watchHistory}
-            language={language}
-            onPlayVideo={(id) => navigate({ view: 'video', videoId: id })}
-            onRemoveItem={(id) => void handleRemoveHistory(id)}
-            onClearAll={() => void handleClearHistory()}
-            onGoHome={() => navigate({ view: 'home' })}
-          />
-        )}
-
-        {route.view === 'profile' && (
-          <ProfilePage
-            user={user}
-            profile={userProfile}
-            isVipActive={isVipActive}
-            savedCount={savedVideos.length}
-            historyCount={watchHistory.length}
-            language={language}
-            onLanguageChange={handleLanguageChange}
-            onGoogleSignIn={() => void handleGoogleSignIn()}
-            onSignOut={() => void handleSignOut()}
-            onUpdateDisplayName={handleUpdateDisplayName}
-            onOpenSection={(v) => navigate({ view: v })}
-          />
-        )}
-
-        {route.view === 'video' &&
-          (selectedVideo ? (
-            <VideoWatchPage
-              video={selectedVideo}
-              allVideos={publicVideos}
-              categories={categories}
-              settings={generalSettings}
-              savedRecord={savedRecord}
-              language={language}
+        {route.view === 'site' &&
+          (loadingData ? (
+            <LoadingState label="Loading opportunity..." />
+          ) : activeSite ? (
+            <SiteDetailPage
+              site={activeSite}
+              category={categoryMap.get(activeSite.categoryId)}
+              lang={lang}
+              currency={currency}
+              profile={profile}
+              isFavorite={favoriteIds.has(activeSite.id)}
               onBack={() => navigate({ view: 'home' })}
-              onSelectVideo={(id) => navigate({ view: 'video', videoId: id })}
-              onSaveVideo={(video, savedCat) => void handleSaveVideo(video, savedCat)}
-              onRemoveSaved={(id) => void handleRemoveSaved(id)}
+              onToggleFavorite={(id) => void handleToggleFavorite(id)}
+              onRegisterNow={handleRegisterNow}
+              onRequireAuth={() => setAuthModalOpen(true)}
             />
           ) : (
-            <main className="relative z-10 max-w-xl mx-auto px-6 py-24 text-center">
-              <div className="glass-panel rounded-2xl p-8 space-y-4 six-neon-border">
-                <h1 className="font-display text-2xl font-bold text-white">
-                  {language === 'bn' ? 'ভিডিওটি পাওয়া যায়নি' : 'Video not found'}
+            <div className="mx-auto max-w-xl px-4 py-16 text-center">
+              <div className="glass-surface rounded-3xl p-8">
+                <h1 className="font-display text-2xl font-extrabold text-[#2D0A31]">
+                  Opportunity not found
                 </h1>
-                <p className="text-sm text-zinc-400">
-                  {language === 'bn'
-                    ? 'এই ভিডিওটি মুছে ফেলা হয়েছে বা এখনো প্রকাশিত হয়নি।'
-                    : 'This video may have been removed or unpublished.'}
-                </p>
                 <button
                   type="button"
                   onClick={() => navigate({ view: 'home' })}
-                  className="neon-btn px-6 py-2.5 rounded-xl text-sm cursor-pointer"
+                  className="btn-neon-primary mt-5 rounded-xl px-5 py-2.5 text-sm font-bold"
                 >
-                  {language === 'bn' ? 'হোমে ফিরে যান' : 'Back to Home'}
+                  Back to Directory
                 </button>
               </div>
-            </main>
+            </div>
           ))}
-      </div>
 
-      <Footer settings={generalSettings} language={language} onNavigateView={navigateView} />
-      <BottomNav currentView={route.view} language={language} onNavigate={navigateView} />
+        {route.view === 'watch-earn' && (
+          <WatchEarnPage
+            items={watchItems}
+            claims={claims}
+            adsConfig={adsConfig}
+            profile={profile}
+            lang={lang}
+            onRequireAuth={() => setAuthModalOpen(true)}
+            onClaimSubmitted={() => {
+              if (authUser) void loadUserPrivateData(authUser);
+            }}
+          />
+        )}
 
-      {showNoticeModal && noticeSettings.enabled && (
-        <NoticeBoardModal
-          notice={noticeSettings}
-          language={language}
-          onClose={handleCloseNotice}
-        />
-      )}
+        {route.view === 'dashboard' && (
+          <DashboardPage
+            activeTab={(route.tab || 'overview') as DashboardTab}
+            profile={profile}
+            sites={sites}
+            categories={categories}
+            favoriteIds={favoriteIds}
+            claims={claims}
+            notifications={notifications}
+            lang={lang}
+            currency={currency}
+            onChangeTab={(tab) => navigate({ view: 'dashboard', tab })}
+            onOpenAuth={() => setAuthModalOpen(true)}
+            onToggleFavorite={(id) => void handleToggleFavorite(id)}
+            onViewDetails={(siteId) => navigate({ view: 'site', siteId })}
+            onRegisterNow={handleRegisterNow}
+            onOpenWatchEarn={() => navigate({ view: 'watch-earn' })}
+            onPreferencesUpdated={(prefs) => {
+              setLang(prefs.language);
+              setCurrency(prefs.currency);
+              setCountry(prefs.country);
+              setProfile((prev) => (prev ? { ...prev, ...prefs } : prev));
+              try {
+                localStorage.setItem(STORAGE_LANG, prefs.language);
+                localStorage.setItem(STORAGE_CURRENCY, prefs.currency);
+                localStorage.setItem(STORAGE_COUNTRY, prefs.country);
+              } catch {
+                // ignore
+              }
+            }}
+          />
+        )}
+      </main>
+
+      <Footer general={general} lang={lang} onNavigate={navigate} />
+
+      <MobileBottomNav route={route} lang={lang} onNavigate={navigate} />
+
+      <AuthModal
+        isOpen={authModalOpen}
+        lang={lang}
+        defaultCountry={country}
+        defaultCurrency={currency}
+        onClose={() => setAuthModalOpen(false)}
+        onSuccess={() => {
+          if (auth.currentUser) void loadUserPrivateData(auth.currentUser);
+        }}
+      />
+
+      <AdInterstitialModal
+        isOpen={Boolean(pendingAdRedirect)}
+        siteName={pendingAdRedirect?.siteName || ''}
+        targetUrl={pendingAdRedirect?.targetUrl || ''}
+        adsConfig={adsConfig}
+        lang={lang}
+        onClose={() => setPendingAdRedirect(null)}
+      />
     </div>
   );
 }

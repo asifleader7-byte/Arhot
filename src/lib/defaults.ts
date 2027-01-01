@@ -1,122 +1,136 @@
 import type {
-  BackgroundSettings,
-  CategoryItem,
-  GeneralSettings,
-  NoticeSettings,
-  VideoItem,
-  VipSettings,
+  AdsConfig,
+  GeneralConfig,
+  HomepageConfig,
+  SiteCategory,
 } from '../types';
 
-export const NEON_PALETTE = [
-  { name: 'Electric Purple', hex: '#9D4EDD' },
-  { name: 'Royal Blue', hex: '#3B82F6' },
-  { name: 'Neon Cyan', hex: '#00F5FF' },
-  { name: 'Hot Pink', hex: '#FF2A85' },
-  { name: 'Ruby Red', hex: '#E11D48' },
-  { name: 'Metallic Gold', hex: '#F5C451' },
-] as const;
-
-export const DEFAULT_HERO_BACKDROP =
-  '/src/assets/images/arhot_hero_backdrop_1798712205777.jpg';
-
-export const DEFAULT_GENERAL_SETTINGS: GeneralSettings = {
-  siteName: 'A.R.HOT🫦',
-  tagline: 'প্রিমিয়াম নিয়ন সিনেমা স্ট্রিমিং — প্রতিটি স্ক্রিনে ঝকঝকে ও স্মুথ ভিডিও প্লেব্যাক।',
-  footerText: '© 2026 A.R.HOT🫦. সর্বস্বত্ব সংরক্ষিত।',
-  contactEmail: 'asifleader7@gmail.com',
-  logoUrl: '',
-  logoText: 'A.R.HOT🫦',
-  showViews: true,
-  allowSearch: true,
-};
-
-export const DEFAULT_BACKGROUND_SETTINGS: BackgroundSettings = {
-  imageUrl: DEFAULT_HERO_BACKDROP,
-  enabled: true,
-  opacity: 52,
-  blur: 4,
-  brightness: 78,
-  overlayOpacity: 62,
-  position: 'center',
-  size: 'cover',
-};
-
-export const DEFAULT_NOTICE_SETTINGS: NoticeSettings = {
-  enabled: true,
-  title: 'A.R.HOT🫦 অফিসিয়াল নোটিশ বোর্ড',
-  message:
-    'আমাদের নতুন আপডেট, এক্সক্লুসিভ ভিডিও এবং VIP অফার সবার আগে পেতে নিচের বাটনে ক্লিক করে অফিসিয়াল টেলিগ্রাম চ্যানেলে যুক্ত হন। কোনো সমস্যা হলে টেলিগ্রামে আমাদের সাপোর্টে মেসেজ করুন।',
-  buttonText: 'টেলিগ্রাম চ্যানেলে যুক্ত হন',
-  telegramUrl: 'https://t.me/',
-  showEveryVisit: true,
-};
-
-export const DEFAULT_VIP_SETTINGS: VipSettings = {
-  enabled: true,
-  packageName: 'A.R.HOT VIP প্যাক',
-  priceBdt: 30,
-  durationDays: 3,
-  paymentNumber: '01XXXXXXXXX',
-  paymentMethods: 'bKash · Nagad · Rocket (Send Money)',
-  instructions:
-    'নিচের নাম্বারে ৩০ টাকা Send Money করুন। এরপর আপনার যে নাম্বার থেকে টাকা পাঠিয়েছেন, ট্রানজেকশন কোড (TrxID) এবং টাকার পরিমাণ লিখে নিচে সাবমিট করুন। অ্যাডমিন কনফার্ম করলেই আপনার আইডি ৩ দিনের জন্য অ্যাড-ফ্রি VIP হয়ে যাবে।',
-};
-
-export const STARTER_CATEGORIES: CategoryItem[] = [
+export const DEFAULT_CATEGORIES: SiteCategory[] = [
   {
-    id: 'cat-trending',
-    name: 'ট্রেন্ডিং',
-    slug: 'trending',
-    description: 'এই মুহূর্তে সবচেয়ে জনপ্রিয় ও ট্রেন্ডিং ভিডিও।',
-    color: '#FF2A85',
-    order: 1,
-    ownerId: 'system',
+    id: 'free-earning',
+    slug: 'free-earning',
+    name: 'Free Earning Websites',
+    nameBn: 'ফ্রি আর্নিং ওয়েবসাইট',
+    description: 'Zero-deposit websites offering free tasks, bonuses, or micro-earnings.',
+    isInvestmentType: false,
+    sortOrder: 1,
+    iconName: 'Gift',
   },
   {
-    id: 'cat-viral',
-    name: 'ভাইরাল',
-    slug: 'viral',
-    description: 'সবচেয়ে বেশি শেয়ার হওয়া ভাইরাল ক্লিপসমূহ।',
-    color: '#00F5FF',
-    order: 2,
-    ownerId: 'system',
+    id: 'paid-investment',
+    slug: 'paid-investment',
+    name: 'Paid / Investment-Based Opportunities',
+    nameBn: 'পেইড / ইনভেস্টমেন্ট সুযোগ',
+    description: 'Platforms requiring upfront deposits or paid plans. Review risk warnings carefully.',
+    isInvestmentType: true,
+    sortOrder: 2,
+    iconName: 'AlertTriangle',
   },
   {
-    id: 'cat-new',
-    name: 'নিউ',
-    slug: 'new',
-    description: 'একদম নতুন আপলোড করা ভিডিও।',
-    color: '#9D4EDD',
-    order: 3,
-    ownerId: 'system',
+    id: 'watch-earn',
+    slug: 'watch-earn',
+    name: 'Watch & Earn',
+    nameBn: 'ওয়াচ অ্যান্ড আর্ন',
+    description: 'Platforms rewarding users for watching approved videos or sponsored media.',
+    isInvestmentType: false,
+    sortOrder: 3,
+    iconName: 'PlayCircle',
   },
   {
-    id: 'cat-hot',
-    name: 'হট',
-    slug: 'hot',
-    description: 'স্পেশাল সিলেক্টেড হট ও প্রিমিয়াম রিলস।',
-    color: '#E11D48',
-    order: 4,
-    ownerId: 'system',
+    id: 'task-earn',
+    slug: 'task-earn',
+    name: 'Task & Earn',
+    nameBn: 'টাস্ক অ্যান্ড আর্ন',
+    description: 'Micro-tasks, app testing, data labeling, and simple online jobs.',
+    isInvestmentType: false,
+    sortOrder: 4,
+    iconName: 'CheckSquare',
   },
   {
-    id: 'cat-cinema',
-    name: 'সিনেমা',
-    slug: 'cinema',
-    description: 'উচ্চ মানের শর্ট ফিল্ম ও ভিজ্যুয়াল এপিক।',
-    color: '#3B82F6',
-    order: 5,
-    ownerId: 'system',
+    id: 'survey-earn',
+    slug: 'survey-earn',
+    name: 'Survey & Earn',
+    nameBn: 'সার্ভে অ্যান্ড আর্ন',
+    description: 'Market research panels and paid opinion surveys by country.',
+    isInvestmentType: false,
+    sortOrder: 5,
+    iconName: 'ClipboardList',
   },
   {
-    id: 'cat-spotlight',
-    name: 'স্পটলাইট',
-    slug: 'spotlight',
-    description: 'বাছাই করা সেরা হাইলাইটস।',
-    color: '#F5C451',
-    order: 6,
-    ownerId: 'system',
+    id: 'freelancing',
+    slug: 'freelancing',
+    name: 'Freelancing',
+    nameBn: 'ফ্রিল্যান্সিং',
+    description: 'Skill-based marketplaces for writing, design, coding, video editing, and VA work.',
+    isInvestmentType: false,
+    sortOrder: 6,
+    iconName: 'Briefcase',
+  },
+  {
+    id: 'affiliate-referral',
+    slug: 'affiliate-referral',
+    name: 'Affiliate & Referral Programs',
+    nameBn: 'অ্যাফিলিয়েট ও রেফারেল প্রোগ্রাম',
+    description: 'Partner programs earning commissions from qualified referrals.',
+    isInvestmentType: false,
+    sortOrder: 7,
+    iconName: 'Users',
+  },
+  {
+    id: 'gaming-rewards',
+    slug: 'gaming-rewards',
+    name: 'Gaming Rewards',
+    nameBn: 'গেমিং রিওয়ার্ডস',
+    description: 'Play-to-earn apps, tournaments, and mobile game milestone rewards.',
+    isInvestmentType: false,
+    sortOrder: 8,
+    iconName: 'Gamepad2',
+  },
+  {
+    id: 'other-opportunities',
+    slug: 'other-opportunities',
+    name: 'Other Online Opportunities',
+    nameBn: 'অন্যান্য অনলাইন সুযোগ',
+    description: 'Additional reviewed digital side-hustles and reward platforms.',
+    isInvestmentType: false,
+    sortOrder: 9,
+    iconName: 'Compass',
   },
 ];
 
-export const STARTER_VIDEOS: VideoItem[] = [];
+export const DEFAULT_GENERAL_CONFIG: GeneralConfig = {
+  brandName: 'ARHOT',
+  tagline: 'Global Online Earning Opportunity Directory',
+  taglineBn: 'বিশ্বব্যাপী অনলাইন আয়ের সুযোগের ডিরেক্টরি',
+  contactEmail: '',
+  disclaimer:
+    'ARHOT is an informational directory. Earnings vary by country, effort, and eligibility. Never invest money you cannot afford to lose, and always review verification status and risk notices before joining any platform.',
+  disclaimerBn:
+    'ARHOT একটি তথ্যভিত্তিক ডিরেক্টরি। আয় দেশ, যোগ্যতা ও কাজের ওপর নির্ভর করে। যে টাকা হারানোর ঝুঁকি নিতে পারবেন না তা কখনো বিনিয়োগ করবেন না এবং যেকোনো সাইটে যুক্ত হওয়ার আগে ভেরিফিকেশন ও ঝুঁকি সতর্কবার্তা দেখে নিন।',
+};
+
+export const DEFAULT_ADS_CONFIG: AdsConfig = {
+  enabled: false,
+  preRedirectEnabled: false,
+  displaySeconds: 5,
+  providerName: '',
+  adUnitLabel: 'Sponsored message',
+  adSlotCode: '',
+  rewardedAdsEnabled: false,
+};
+
+export const DEFAULT_HOMEPAGE_CONFIG: HomepageConfig = {
+  heroEyebrow: 'WORLDWIDE DIRECTORY',
+  heroEyebrowBn: 'বিশ্বব্যাপী ডিরেক্টরি',
+  heroTitle: 'Discover verified online earning opportunities worldwide.',
+  heroTitleBn: 'বিশ্বজুড়ে যাচাইকৃত অনলাইন আয়ের সুযোগ খুঁজে নিন।',
+  heroSubtitle:
+    'Compare free and investment-based platforms, check country support, withdrawal minimums, payment methods, and honest risk notices before you register.',
+  heroSubtitleBn:
+    'ফ্রি এবং ইনভেস্টমেন্ট প্ল্যাটফর্ম তুলনা করুন, দেশভিত্তিক সুবিধা, সর্বনিম্ন উত্তোলন, পেমেন্ট মেথড ও ঝুঁকি সতর্কবার্তা দেখে নিরাপদে রেজিস্ট্রেশন করুন।',
+  featuredTitle: 'Featured Opportunities',
+  featuredTitleBn: 'বিশেষ বাছাইকৃত সুযোগসমূহ',
+  noticeText: '',
+  noticeTextBn: '',
+  showNoticeBanner: false,
+};

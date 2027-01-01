@@ -1,374 +1,469 @@
-import { Play, SearchX } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import type { CategoryItem, GeneralSettings, VideoItem } from '../types';
-import { formatViews, sanitizeHref } from '../lib/validation';
-import type { AppLanguage } from '../lib/i18n';
-import { UI_TEXT } from '../lib/i18n';
-import { VideoCard } from './VideoCard';
-import { VideoGridSkeleton } from './LoadingScreen';
+import React, { useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  Briefcase,
+  CheckSquare,
+  ClipboardList,
+  Compass,
+  Gamepad2,
+  Gift,
+  Globe,
+  Megaphone,
+  PlayCircle,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  Users,
+  X,
+} from 'lucide-react';
+import heroVisual from '../assets/images/arhot_hero_visual_1798802341177.jpg';
+import globalHubImg from '../assets/images/arhot_global_hub_1798802341123.jpg';
+import shieldImg from '../assets/images/arhot_verified_shield_1798802341429.jpg';
+import type {
+  EarningSite,
+  HomepageConfig,
+  Language,
+  SiteCategory,
+} from '../types';
+import { COUNTRIES, formatNumber } from '../lib/currency';
+import { t } from '../lib/i18n';
+import { CardSkeletonGrid } from './LoadingState';
+import { SiteCard } from './SiteCard';
 
 interface HomePageProps {
-  videos: VideoItem[];
-  categories: CategoryItem[];
-  settings: GeneralSettings;
+  sites: EarningSite[];
+  categories: SiteCategory[];
+  homepage: HomepageConfig;
   loading: boolean;
-  searchQuery: string;
-  language: AppLanguage;
-  onClearSearch: () => void;
-  onSelectVideo: (videoId: string) => void;
+  lang: Language;
+  currency: string;
+  initialCategory?: string;
+  favoriteIds: Set<string>;
+  onToggleFavorite: (siteId: string) => void;
+  onViewDetails: (siteId: string) => void;
+  onRegisterNow: (site: EarningSite) => void;
+  onOpenWatchEarn: () => void;
 }
 
-export function HomePage({
-  videos,
-  categories,
-  settings,
-  loading,
-  searchQuery,
-  language,
-  onClearSearch,
-  onSelectVideo,
-}: HomePageProps) {
-  const t = UI_TEXT[language];
-  const [selectedCategoryId, setSelectedCategoryId] = useState<string>('all');
+const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
+  Gift,
+  AlertTriangle,
+  PlayCircle,
+  CheckSquare,
+  ClipboardList,
+  Briefcase,
+  Users,
+  Gamepad2,
+  Compass,
+};
 
-  const categoryColorMap = useMemo(() => {
-    const map = new Map<string, string>();
-    categories.forEach((c) => map.set(c.id, c.color));
+export const HomePage: React.FC<HomePageProps> = ({
+  sites,
+  categories,
+  homepage,
+  loading,
+  lang,
+  currency,
+  initialCategory,
+  favoriteIds,
+  onToggleFavorite,
+  onViewDetails,
+  onRegisterNow,
+  onOpenWatchEarn,
+}) => {
+  const [selectedCategory, setSelectedCategory] = useState<string>(initialCategory || 'all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [typeFilter, setTypeFilter] = useState<'all' | 'free' | 'investment' | 'verified'>('all');
+  const [countryFilter, setCountryFilter] = useState<string>('ALL');
+
+  const categoryMap = useMemo(() => {
+    const map = new Map<string, SiteCategory>();
+    categories.forEach((c) => map.set(c.id, c));
     return map;
   }, [categories]);
 
-  const featuredVideos = useMemo(
-    () => videos.filter((v) => v.featured),
-    [videos]
-  );
+  const realStats = useMemo(() => {
+    const verifiedCount = sites.filter((s) => s.verificationStatus === 'verified').length;
+    const freeCount = sites.filter((s) => !s.investmentRequired).length;
+    return {
+      total: sites.length,
+      verified: verifiedCount,
+      categories: categories.length,
+      free: freeCount,
+    };
+  }, [sites, categories]);
 
-  const heroVideo = featuredVideos[0] || videos[0] || null;
-
-  const filteredVideos = useMemo(() => {
+  const filteredSites = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return videos.filter((v) => {
-      const catMatch = selectedCategoryId === 'all' || v.categoryId === selectedCategoryId;
-      if (!catMatch) return false;
+    return sites.filter((site) => {
+      if (selectedCategory !== 'all' && site.categoryId !== selectedCategory) return false;
+      if (typeFilter === 'free' && site.investmentRequired) return false;
+      if (typeFilter === 'investment' && !site.investmentRequired) return false;
+      if (typeFilter === 'verified' && site.verificationStatus !== 'verified') return false;
+      if (countryFilter !== 'ALL') {
+        const lowerTargets = site.supportedCountries.map((c) => c.toLowerCase());
+        const matchesGlobal =
+          lowerTargets.length === 0 ||
+          lowerTargets.some((c) => c.includes('world') || c.includes('global') || c.includes('all'));
+        const countryName = COUNTRIES.find((c) => c.code === countryFilter)?.name.toLowerCase() || '';
+        const matchesCountry = lowerTargets.some(
+          (c) => c === countryFilter.toLowerCase() || (countryName && c.includes(countryName))
+        );
+        if (!matchesGlobal && !matchesCountry) return false;
+      }
       if (!q) return true;
       return (
-        v.title.toLowerCase().includes(q) ||
-        v.description.toLowerCase().includes(q) ||
-        v.categoryName.toLowerCase().includes(q)
+        site.name.toLowerCase().includes(q) ||
+        site.description.toLowerCase().includes(q) ||
+        site.paymentMethods.some((p) => p.toLowerCase().includes(q)) ||
+        site.supportedCountries.some((c) => c.toLowerCase().includes(q))
       );
     });
-  }, [videos, selectedCategoryId, searchQuery]);
+  }, [sites, selectedCategory, typeFilter, countryFilter, searchQuery]);
 
-  const popularVideos = useMemo(
-    () => [...videos].sort((a, b) => b.views - a.views).slice(0, 6),
-    [videos]
+  const featuredSites = useMemo(
+    () => sites.filter((s) => s.featured).slice(0, 6),
+    [sites]
   );
 
-  const scrollToLibrary = () => {
-    document.getElementById('latest')?.scrollIntoView({ behavior: 'smooth' });
+  const heroEyebrow = lang === 'bn' && homepage.heroEyebrowBn ? homepage.heroEyebrowBn : homepage.heroEyebrow;
+  const heroTitle = lang === 'bn' && homepage.heroTitleBn ? homepage.heroTitleBn : homepage.heroTitle;
+  const heroSubtitle = lang === 'bn' && homepage.heroSubtitleBn ? homepage.heroSubtitleBn : homepage.heroSubtitle;
+  const featuredTitle = lang === 'bn' && homepage.featuredTitleBn ? homepage.featuredTitleBn : homepage.featuredTitle;
+  const noticeText = lang === 'bn' && homepage.noticeTextBn ? homepage.noticeTextBn : homepage.noticeText;
+
+  const hasActiveFilter =
+    selectedCategory !== 'all' ||
+    searchQuery.trim().length > 0 ||
+    typeFilter !== 'all' ||
+    countryFilter !== 'ALL';
+
+  const resetFilters = () => {
+    setSelectedCategory('all');
+    setSearchQuery('');
+    setTypeFilter('all');
+    setCountryFilter('ALL');
   };
 
   return (
-    <main className="relative z-10 max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 pb-28 md:pb-20">
-      {/* Split-Screen Hero Showcase */}
-      <section id="hero" className="pt-8 sm:pt-12 pb-10 sm:pb-14">
-        {loading && !heroVideo ? (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
-            <div className="lg:col-span-5 flex flex-col justify-center gap-4">
-              <div className="h-12 w-3/4 rounded-xl skeleton-shimmer" />
-              <div className="h-5 w-full rounded skeleton-shimmer" />
-              <div className="h-12 w-40 rounded-xl skeleton-shimmer mt-2" />
-            </div>
-            <div className="lg:col-span-7 aspect-video rounded-2xl skeleton-shimmer" />
-          </div>
-        ) : heroVideo ? (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
-            {/* Left typographic column */}
-            <div className="lg:col-span-5 flex flex-col justify-center gap-5">
-              <div className="text-xs font-medium text-[#00F5FF] tracking-wide">
-                {language === 'bn' ? 'ফিচার্ড প্রিমিয়ার' : 'Featured Premiere'} · {heroVideo.categoryName}
-              </div>
+    <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-6">
+      {/* Optional Admin Notice Banner */}
+      {homepage.showNoticeBanner && noticeText.trim() && (
+        <div className="mb-5 glass-surface flex items-center gap-3 rounded-2xl border border-[#FF7A18]/35 px-4 py-3 text-sm font-medium text-[#2D0A31]">
+          <Megaphone className="h-4 w-4 shrink-0 text-[#FF7A18]" />
+          <span>{noticeText}</span>
+        </div>
+      )}
 
-              <h1 className="font-display text-4xl sm:text-5xl lg:text-[3.4rem] font-extrabold tracking-tight leading-[1.05] text-white">
-                <span className="six-neon-text">{settings.logoText || 'A.R.HOT🫦'}</span>
-                <span className="block text-2xl sm:text-3xl font-semibold text-zinc-100 mt-3 leading-tight">
-                  {heroVideo.title}
-                </span>
-              </h1>
+      {/* Futuristic Pink/Orange/Purple Split Hero */}
+      <section className="glass-surface-strong relative overflow-hidden rounded-[2rem] border border-white/95">
+        <img
+          src={heroVisual}
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-55 sm:opacity-70"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#FFF0F6]/95 via-[#FFE4F0]/86 to-transparent"
+        />
 
-              <p className="text-sm sm:text-[15px] text-zinc-300 leading-relaxed max-w-xl">
-                {heroVideo.description || settings.tagline}
-              </p>
-
-              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-zinc-400">
-                <span className="font-mono tabular-nums">{heroVideo.duration}</span>
-                {settings.showViews && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span className="font-mono tabular-nums">
-                      {formatViews(heroVideo.views)} {t.views}
-                    </span>
-                  </>
-                )}
-              </div>
-
-              <div className="flex flex-wrap items-center gap-3 pt-1">
-                <button
-                  type="button"
-                  onClick={() => onSelectVideo(heroVideo.id)}
-                  className="inline-flex items-center justify-center gap-2.5 neon-btn h-12 px-7 rounded-xl text-sm whitespace-nowrap cursor-pointer"
-                >
-                  <Play className="w-4 h-4 fill-white" />
-                  {t.watchNow}
-                </button>
-                <button
-                  type="button"
-                  onClick={scrollToLibrary}
-                  className="inline-flex items-center justify-center h-12 px-6 rounded-xl text-sm font-medium text-zinc-100 bg-white/8 hover:bg-white/14 border border-white/14 transition-colors whitespace-nowrap cursor-pointer"
-                >
-                  {t.browseLibrary}
-                </button>
-              </div>
-            </div>
-
-            {/* Right dominant visual anchor */}
-            <button
-              type="button"
-              onClick={() => onSelectVideo(heroVideo.id)}
-              className="lg:col-span-7 group relative aspect-video lg:aspect-auto lg:min-h-[380px] rounded-2xl overflow-hidden bg-[#0a0a12] six-neon-border six-neon-glow-active cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00F5FF]"
-              aria-label={`${t.watchNow}: ${heroVideo.title}`}
-            >
-              {sanitizeHref(heroVideo.thumbnailUrl) ? (
-                <img
-                  src={sanitizeHref(heroVideo.thumbnailUrl)}
-                  alt={heroVideo.title}
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
-                />
-              ) : (
-                <div className="w-full h-full bg-gradient-to-br from-[#9D4EDD]/30 via-[#0a0a12] to-[#00F5FF]/25" />
-              )}
-              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
-              <div className="absolute inset-0 flex items-center justify-center">
-                <span className="w-16 h-16 sm:w-20 sm:h-20 rounded-full flex items-center justify-center bg-black/60 border border-white/25 backdrop-blur-md text-white shadow-[0_0_32px_rgba(0,245,255,0.45)] transition-transform duration-200 group-hover:scale-110">
-                  <Play className="w-7 h-7 sm:w-8 sm:h-8 fill-white ml-1" />
-                </span>
-              </div>
-              <div className="absolute bottom-5 left-5 right-5 flex items-end justify-between gap-4">
-                <span className="font-mono tabular-nums text-xs text-white bg-black/70 backdrop-blur-sm px-2.5 py-1 rounded-md">
-                  {heroVideo.duration}
-                </span>
-              </div>
-            </button>
-          </div>
-        ) : (
-          <div className="glass-panel rounded-2xl p-10 sm:p-14 text-center six-neon-border space-y-3">
-            <h1 className="font-display text-4xl sm:text-5xl font-extrabold six-neon-text">
-              {settings.logoText || 'A.R.HOT🫦'}
-            </h1>
-            <p className="text-sm sm:text-base text-zinc-200 max-w-lg mx-auto leading-relaxed">
-              {language === 'bn'
-                ? 'এখনো কোনো ভিডিও প্রকাশ করা হয়নি। অ্যাডমিন নতুন ভিডিও আপলোড করলে এখানে দেখা যাবে।'
-                : 'No videos have been published yet. New uploads will appear here shortly.'}
+        <div className="relative z-10 grid grid-cols-1 gap-8 p-6 sm:p-10 lg:grid-cols-12 lg:p-12 items-center">
+          <div className="lg:col-span-8">
+            <p className="inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-[0.18em] text-[#7C3AED]">
+              <Sparkles className="h-3.5 w-3.5 text-[#FF7A18]" />
+              <span>{heroEyebrow}</span>
             </p>
-          </div>
-        )}
+            <h1 className="mt-3 font-display text-3xl font-extrabold leading-[1.08] tracking-tight text-[#2D0A31] sm:text-5xl">
+              {heroTitle}
+            </h1>
+            <p className="mt-4 max-w-2xl text-sm leading-relaxed text-[#4A1C50] sm:text-base">
+              {heroSubtitle}
+            </p>
 
-        {/* Full-width concise stats strip below hero split */}
-        <div className="grid grid-cols-3 gap-4 sm:gap-6 mt-8 pt-6 border-t border-white/10">
-          <div>
-            <div className="font-mono tabular-nums text-xl sm:text-2xl font-semibold text-white">
-              {videos.length}
+            <div className="mt-6 flex flex-wrap items-center gap-3">
+              <a
+                href="#directory-section"
+                className="btn-neon-primary inline-flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-bold"
+              >
+                <Compass className="h-4 w-4" />
+                <span>{t(lang, 'exploreOpportunities')}</span>
+              </a>
+              <button
+                type="button"
+                onClick={onOpenWatchEarn}
+                className="btn-glass-outline inline-flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-bold"
+              >
+                <PlayCircle className="h-4 w-4 text-[#FF4D94]" />
+                <span>{t(lang, 'navWatchEarn')}</span>
+              </button>
             </div>
-            <div className="text-xs text-zinc-400 mt-0.5">{t.publishedVideos}</div>
+
+            {/* Real Firestore aggregate counters — zero fake metrics */}
+            <dl className="mt-8 grid max-w-xl grid-cols-2 gap-4 sm:grid-cols-4 border-t border-[#7C3AED]/15 pt-5">
+              <div>
+                <dt className="text-[11px] font-bold uppercase tracking-wide text-[#65316B]">
+                  {t(lang, 'statListed')}
+                </dt>
+                <dd className="mt-0.5 font-mono text-2xl font-bold text-[#2D0A31] tabular-nums">
+                  {formatNumber(realStats.total, lang)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[11px] font-bold uppercase tracking-wide text-[#65316B]">
+                  {t(lang, 'statVerified')}
+                </dt>
+                <dd className="mt-0.5 font-mono text-2xl font-bold text-emerald-700 tabular-nums">
+                  {formatNumber(realStats.verified, lang)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[11px] font-bold uppercase tracking-wide text-[#65316B]">
+                  {t(lang, 'statFree')}
+                </dt>
+                <dd className="mt-0.5 font-mono text-2xl font-bold text-[#7C3AED] tabular-nums">
+                  {formatNumber(realStats.free, lang)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[11px] font-bold uppercase tracking-wide text-[#65316B]">
+                  {t(lang, 'statCategories')}
+                </dt>
+                <dd className="mt-0.5 font-mono text-2xl font-bold text-[#E85D04] tabular-nums">
+                  {formatNumber(realStats.categories, lang)}
+                </dd>
+              </div>
+            </dl>
           </div>
-          <div>
-            <div className="font-mono tabular-nums text-xl sm:text-2xl font-semibold text-white">
-              {categories.length}
+
+          <div className="hidden lg:flex lg:col-span-4 flex-col gap-3">
+            <div className="glass-surface flex items-center gap-3 rounded-2xl p-3.5">
+              <img
+                src={shieldImg}
+                alt=""
+                aria-hidden="true"
+                className="h-14 w-14 shrink-0 rounded-xl object-cover"
+              />
+              <div>
+                <p className="text-sm font-bold text-[#2D0A31]">
+                  {lang === 'bn' ? 'স্বচ্ছ ঝুঁকি সতর্কবার্তা' : 'Honest Risk Labels'}
+                </p>
+                <p className="mt-0.5 text-xs text-[#5C2563]">
+                  {lang === 'bn'
+                    ? 'আনভেরিফায়েড সাইটকে কখনো বিশ্বস্ত বলা হয় না।'
+                    : 'Unverified sites are never marked trusted.'}
+                </p>
+              </div>
             </div>
-            <div className="text-xs text-zinc-400 mt-0.5">{t.totalCategories}</div>
-          </div>
-          <div>
-            <div className="font-mono tabular-nums text-xl sm:text-2xl font-semibold text-white">
-              {featuredVideos.length}
+            <div className="glass-surface flex items-center gap-3 rounded-2xl p-3.5">
+              <img
+                src={globalHubImg}
+                alt=""
+                aria-hidden="true"
+                className="h-14 w-14 shrink-0 rounded-xl object-cover"
+              />
+              <div>
+                <p className="text-sm font-bold text-[#2D0A31]">
+                  {lang === 'bn' ? 'বিশ্বব্যাপী সাপোর্ট' : 'Worldwide Access'}
+                </p>
+                <p className="mt-0.5 text-xs text-[#5C2563]">
+                  {lang === 'bn'
+                    ? 'দেশ, কারেন্সি ও পেমেন্ট মেথড অনুযায়ী ফিল্টার করুন।'
+                    : 'Filter by country, currency, and payment methods.'}
+                </p>
+              </div>
             </div>
-            <div className="text-xs text-zinc-400 mt-0.5">{t.featuredPicks}</div>
           </div>
         </div>
       </section>
 
-      {/* Featured Section */}
-      {featuredVideos.length > 0 && !searchQuery.trim() && (
-        <section id="featured" className="py-10 border-t border-white/8">
-          <div className="flex items-end justify-between gap-4 mb-6">
-            <div>
-              <h2 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight">
-                {language === 'bn' ? (
-                  <>
-                    ফিচার্ড <span className="six-neon-text">ভিডিও</span>
-                  </>
-                ) : (
-                  <>
-                    Featured <span className="six-neon-text">Videos</span>
-                  </>
-                )}
-              </h2>
-              <p className="text-sm text-zinc-400 mt-1">
-                {language === 'bn'
-                  ? 'ওয়াইডস্ক্রিন দেখার জন্য বাছাই করা সেরা ভিডিওসমূহ।'
-                  : 'Handpicked highlights curated for widescreen viewing.'}
-              </p>
-            </div>
+      {/* Featured Opportunities (only shown if admin marked sites featured) */}
+      {!loading && featuredSites.length > 0 && !hasActiveFilter && (
+        <section className="mt-10">
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 font-display text-2xl font-extrabold text-[#2D0A31]">
+              <ShieldCheck className="h-5 w-5 text-[#FF7A18]" />
+              <span>{featuredTitle}</span>
+            </h2>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
-            {featuredVideos.slice(0, 6).map((video) => (
-              <VideoCard
-                key={video.id}
-                video={video}
-                showViews={settings.showViews}
-                onSelect={onSelectVideo}
-                accentColor={categoryColorMap.get(video.categoryId) || '#FF2A85'}
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {featuredSites.map((site) => (
+              <SiteCard
+                key={site.id}
+                site={site}
+                category={categoryMap.get(site.categoryId)}
+                lang={lang}
+                currency={currency}
+                isFavorite={favoriteIds.has(site.id)}
+                onToggleFavorite={onToggleFavorite}
+                onViewDetails={onViewDetails}
+                onRegisterNow={onRegisterNow}
               />
             ))}
           </div>
         </section>
       )}
 
-      {/* Categories & Latest Videos Grid */}
-      <section id="categories" className="py-10 border-t border-white/8">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
-          <div id="latest">
-            <h2 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight">
-              {searchQuery.trim()
-                ? language === 'bn'
-                  ? `"${searchQuery.trim()}"-এর ফলাফল`
-                  : `Search results for "${searchQuery.trim()}"`
-                : t.latest}
+      {/* Categories Selector */}
+      <section id="directory-section" className="mt-10 scroll-mt-20">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h2 className="font-display text-2xl font-extrabold text-[#2D0A31]">
+              {t(lang, 'navCategories')}
             </h2>
-            <p className="text-sm text-zinc-400 mt-1">
-              {language === 'bn'
-                ? `${filteredVideos.length} টি ভিডিও দেখার জন্য প্রস্তুত`
-                : `${filteredVideos.length} ${filteredVideos.length === 1 ? 'video' : 'videos'} ready to play`}
+            <p className="mt-1 text-sm text-[#5C2563]">
+              {lang === 'bn'
+                ? 'ফ্রি ও ইনভেস্টমেন্ট-ভিত্তিক সুযোগ আলাদাভাবে যাচাই করুন।'
+                : 'Clear separation between free-to-start and investment-based platforms.'}
             </p>
           </div>
+          {hasActiveFilter && (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="inline-flex items-center gap-1.5 self-start text-xs font-bold text-[#E11D74] hover:text-[#7C3AED]"
+            >
+              <X className="h-3.5 w-3.5" />
+              {t(lang, 'clearFilters')}
+            </button>
+          )}
         </div>
 
-        {/* Interactive Category Filter Tabs */}
-        <div
-          className="flex items-center gap-2 overflow-x-auto pb-3 mb-6 no-scrollbar"
-          role="tablist"
-          aria-label={t.categories}
-        >
+        <div className="mt-4 flex gap-2 overflow-x-auto pb-2 -mx-1 px-1">
           <button
             type="button"
-            role="tab"
-            aria-selected={selectedCategoryId === 'all'}
-            onClick={() => setSelectedCategoryId('all')}
-            className={`h-10 px-4 rounded-xl text-sm font-medium whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-              selectedCategoryId === 'all'
-                ? 'neon-btn'
-                : 'bg-white/6 text-zinc-300 border border-white/10 hover:text-white hover:bg-white/12'
+            onClick={() => setSelectedCategory('all')}
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold whitespace-nowrap transition ${
+              selectedCategory === 'all'
+                ? 'btn-neon-primary'
+                : 'glass-surface text-[#4A1252] hover:bg-white'
             }`}
           >
-            {t.allCategories}
+            <Compass className="h-3.5 w-3.5" />
+            <span>{t(lang, 'allCategories')}</span>
           </button>
+
           {categories.map((cat) => {
-            const active = selectedCategoryId === cat.id;
+            const Icon = ICON_MAP[cat.iconName || 'Compass'] || Compass;
+            const active = selectedCategory === cat.id;
+            const label = lang === 'bn' && cat.nameBn ? cat.nameBn : cat.name;
             return (
               <button
                 key={cat.id}
                 type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setSelectedCategoryId(cat.id)}
-                className={`h-10 px-4 rounded-xl text-sm font-medium whitespace-nowrap shrink-0 transition-all cursor-pointer border ${
+                onClick={() => setSelectedCategory(cat.id)}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold whitespace-nowrap transition ${
                   active
-                    ? 'text-white bg-white/14'
-                    : 'bg-white/5 text-zinc-300 border-white/10 hover:text-white hover:bg-white/10'
+                    ? 'btn-neon-purple'
+                    : cat.isInvestmentType
+                      ? 'border border-amber-400/50 bg-amber-50/85 text-amber-900 hover:bg-amber-100/90'
+                      : 'glass-surface text-[#4A1252] hover:bg-white'
                 }`}
-                style={
-                  active
-                    ? {
-                        borderColor: cat.color,
-                        boxShadow: `0 0 18px -6px ${cat.color}`,
-                      }
-                    : undefined
-                }
               >
-                {cat.name}
+                <Icon className="h-3.5 w-3.5" />
+                <span>{label}</span>
               </button>
             );
           })}
         </div>
 
-        {loading ? (
-          <VideoGridSkeleton count={6} />
-        ) : filteredVideos.length === 0 ? (
-          <div className="glass-panel rounded-2xl p-12 text-center">
-            <SearchX className="w-10 h-10 text-zinc-500 mx-auto mb-3" />
-            <h3 className="font-display text-lg font-semibold text-white mb-1">
-              {t.noMatchingVideos}
-            </h3>
-            <p className="text-sm text-zinc-400 mb-5">{t.tryAnother}</p>
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedCategoryId('all');
-                onClearSearch();
-              }}
-              className="neon-btn px-5 py-2.5 rounded-xl text-sm cursor-pointer"
-            >
-              {t.resetFilters}
-            </button>
+        {/* Search + Type + Country Filter Bar */}
+        <div className="mt-4 glass-surface grid grid-cols-1 gap-3 rounded-2xl p-3.5 md:grid-cols-12">
+          <div className="relative md:col-span-6">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7C3AED]" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={t(lang, 'searchPlaceholder')}
+              className="input-glass pl-10"
+            />
           </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
-            {filteredVideos.map((video) => (
-              <VideoCard
-                key={video.id}
-                video={video}
-                showViews={settings.showViews}
-                onSelect={onSelectVideo}
-                accentColor={categoryColorMap.get(video.categoryId) || '#00F5FF'}
-              />
-            ))}
-          </div>
-        )}
-      </section>
 
-      {/* Popular Videos Section */}
-      {popularVideos.length > 0 && !searchQuery.trim() && (
-        <section id="popular" className="py-10 border-t border-white/8">
-          <div className="mb-6">
-            <h2 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight">
-              {language === 'bn' ? (
-                <>
-                  জনপ্রিয় <span className="text-[#F5C451]">এখন</span>
-                </>
-              ) : (
-                <>
-                  Popular <span className="text-[#F5C451]">Now</span>
-                </>
+          <div className="md:col-span-3">
+            <select
+              value={typeFilter}
+              onChange={(e) => setTypeFilter(e.target.value as typeof typeFilter)}
+              className="input-glass"
+              aria-label="Filter by opportunity type"
+            >
+              <option value="all">{t(lang, 'allTypes')}</option>
+              <option value="free">{t(lang, 'freeOnly')}</option>
+              <option value="investment">{t(lang, 'investmentOnly')}</option>
+              <option value="verified">{t(lang, 'verifiedOnly')}</option>
+            </select>
+          </div>
+
+          <div className="relative md:col-span-3">
+            <Globe className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#FF7A18]" />
+            <select
+              value={countryFilter}
+              onChange={(e) => setCountryFilter(e.target.value)}
+              className="input-glass pl-9"
+              aria-label="Filter by country"
+            >
+              <option value="ALL">{t(lang, 'allCountries')}</option>
+              {COUNTRIES.filter((c) => c.code !== 'GLOBAL').map((country) => (
+                <option key={country.code} value={country.code}>
+                  {country.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {/* Directory Results */}
+        <div className="mt-6">
+          <div className="mb-4 flex items-center justify-between">
+            <h3 className="font-display text-lg font-bold text-[#2D0A31]">
+              {hasActiveFilter
+                ? `${formatNumber(filteredSites.length, lang)} ${lang === 'bn' ? 'টি ফলাফল' : 'results'}`
+                : t(lang, 'recentlyAdded')}
+            </h3>
+          </div>
+
+          {loading ? (
+            <CardSkeletonGrid count={6} />
+          ) : filteredSites.length > 0 ? (
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {filteredSites.map((site) => (
+                <SiteCard
+                  key={site.id}
+                  site={site}
+                  category={categoryMap.get(site.categoryId)}
+                  lang={lang}
+                  currency={currency}
+                  isFavorite={favoriteIds.has(site.id)}
+                  onToggleFavorite={onToggleFavorite}
+                  onViewDetails={onViewDetails}
+                  onRegisterNow={onRegisterNow}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="glass-surface rounded-3xl p-10 text-center">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[#FF7A18]/20 via-[#FF4D94]/20 to-[#7C3AED]/20">
+                <Compass className="h-7 w-7 text-[#7C3AED]" />
+              </div>
+              <h3 className="mt-4 font-display text-xl font-extrabold text-[#2D0A31]">
+                {sites.length === 0 ? t(lang, 'noSitesTitle') : t(lang, 'noMatchTitle')}
+              </h3>
+              <p className="mx-auto mt-2 max-w-md text-sm text-[#5C2563]">
+                {sites.length === 0 ? t(lang, 'noSitesBody') : t(lang, 'noMatchBody')}
+              </p>
+              {hasActiveFilter && (
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="btn-neon-primary mt-5 rounded-xl px-5 py-2.5 text-sm font-bold"
+                >
+                  {t(lang, 'clearFilters')}
+                </button>
               )}
-            </h2>
-            <p className="text-sm text-zinc-400 mt-1">
-              {language === 'bn'
-                ? 'সবচেয়ে বেশি দেখা ভিডিওগুলোর তালিকা।'
-                : 'Most-watched releases across the A.R.HOT library.'}
-            </p>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
-            {popularVideos.map((video) => (
-              <VideoCard
-                key={`pop-${video.id}`}
-                video={video}
-                showViews={settings.showViews}
-                onSelect={onSelectVideo}
-                accentColor={categoryColorMap.get(video.categoryId) || '#F5C451'}
-              />
-            ))}
-          </div>
-        </section>
-      )}
-    </main>
+            </div>
+          )}
+        </div>
+      </section>
+    </div>
   );
-}
+};

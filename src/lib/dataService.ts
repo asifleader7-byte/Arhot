@@ -1,899 +1,973 @@
 import {
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  updateProfile,
+  type User,
+} from 'firebase/auth';
+import {
   collection,
   deleteDoc,
   doc,
   getDoc,
   getDocs,
+  increment,
   limit,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   Timestamp,
   updateDoc,
   where,
-  writeBatch,
 } from 'firebase/firestore';
-import type { User } from 'firebase/auth';
 import type {
-  AdminRoleRecord,
-  BackgroundSettings,
-  CategoryItem,
-  GeneralSettings,
-  NoticeSettings,
-  PaymentMethod,
-  SavedVideoItem,
+  AdsConfig,
+  EarningSite,
+  GeneralConfig,
+  HomepageConfig,
+  Language,
+  NotificationItem,
+  ReportReason,
+  ReportStatus,
+  RewardClaim,
+  RewardClaimStatus,
+  SiteCategory,
   UserProfile,
-  VideoItem,
-  VipRequestItem,
-  VipSettings,
-  WatchHistoryItem,
+  UserReport,
+  WatchEarnItem,
 } from '../types';
 import {
+  DEFAULT_ADS_CONFIG,
+  DEFAULT_CATEGORIES,
+  DEFAULT_GENERAL_CONFIG,
+  DEFAULT_HOMEPAGE_CONFIG,
+} from './defaults';
+import { getTodayUtcKey } from './currency';
+import {
+  auth,
   BOOTSTRAP_ADMIN_EMAIL,
   db,
+  googleProvider,
   handleFirestoreError,
   OperationType,
 } from './firebase';
-import {
-  DEFAULT_BACKGROUND_SETTINGS,
-  DEFAULT_GENERAL_SETTINGS,
-  DEFAULT_NOTICE_SETTINGS,
-  DEFAULT_VIP_SETTINGS,
-  STARTER_CATEGORIES,
-  STARTER_VIDEOS,
-} from './defaults';
-import {
-  backgroundSettingsSchema,
-  categoryInputSchema,
-  generalSettingsSchema,
-  noticeSettingsSchema,
-  videoInputSchema,
-  vipRequestInputSchema,
-  vipSettingsSchema,
-} from './validation';
+import { normalizeUsernameSlug, usernameToAuthEmail } from './validation';
 
-const LOCAL_SAVED_KEY = 'arhot_saved_videos_v1';
-const LOCAL_HISTORY_KEY = 'arhot_watch_history_v1';
+const CACHE_KEY_SITES = 'arhot_cache_sites_v1';
+const CACHE_KEY_CATS = 'arhot_cache_categories_v1';
 
-function formatTimestamp(val: unknown): string | null {
-  if (val instanceof Timestamp) {
-    return val.toDate().toISOString();
+function tsToMs(val: unknown): number | undefined {
+  if (val instanceof Timestamp) return val.toMillis();
+  if (val && typeof val === 'object' && 'seconds' in val) {
+    return Number((val as { seconds: number }).seconds) * 1000;
   }
-  if (typeof val === 'string') return val;
-  return null;
+  if (typeof val === 'number') return val;
+  return undefined;
 }
 
-function mapVideo(data: Record<string, unknown>, id: string): VideoItem {
-  return {
-    id,
-    title: String(data.title || ''),
-    description: String(data.description || ''),
-    thumbnailUrl: String(data.thumbnailUrl || ''),
-    videoUrl: String(data.videoUrl || ''),
-    categoryId: String(data.categoryId || ''),
-    categoryName: String(data.categoryName || 'General'),
-    duration: String(data.duration || '00:00'),
-    views: Number.isFinite(Number(data.views)) ? Number(data.views) : 0,
-    status: data.status === 'draft' ? 'draft' : 'published',
-    featured: Boolean(data.featured),
-    ownerId: String(data.ownerId || ''),
-    createdAt: formatTimestamp(data.createdAt),
-    updatedAt: formatTimestamp(data.updatedAt),
-  };
+function makeSlugId(prefix: string, name: string): string {
+  const base = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 36);
+  const rand = Math.random().toString(36).slice(2, 7);
+  return `${prefix}-${base || 'item'}-${rand}`;
 }
 
-function mapCategory(data: Record<string, unknown>, id: string): CategoryItem {
-  return {
-    id,
-    name: String(data.name || ''),
-    slug: String(data.slug || id),
-    description: String(data.description || ''),
-    color: String(data.color || '#00F5FF'),
-    order: Number.isFinite(Number(data.order)) ? Number(data.order) : 0,
-    ownerId: String(data.ownerId || ''),
-    createdAt: formatTimestamp(data.createdAt),
-    updatedAt: formatTimestamp(data.updatedAt),
-  };
+export function checkIsAdminUser(user: User | null): boolean {
+  if (!user || !user.email || !user.emailVerified) return false;
+  return user.email.trim().toLowerCase() === BOOTSTRAP_ADMIN_EMAIL;
 }
 
-function mapVipRequest(data: Record<string, unknown>, id: string): VipRequestItem {
-  const method = String(data.paymentMethod || 'bKash');
-  const safeMethod: PaymentMethod =
-    method === 'Nagad' || method === 'Rocket' || method === 'Other' ? method : 'bKash';
-  const rawStatus = String(data.status || 'pending');
-  return {
-    id,
-    userId: String(data.userId || ''),
-    userEmail: String(data.userEmail || ''),
-    userName: String(data.userName || ''),
-    senderNumber: String(data.senderNumber || ''),
-    transactionId: String(data.transactionId || ''),
-    amount: Number.isFinite(Number(data.amount)) ? Number(data.amount) : 30,
-    paymentMethod: safeMethod,
-    status:
-      rawStatus === 'approved' || rawStatus === 'rejected' ? rawStatus : 'pending',
-    adminNote: String(data.adminNote || ''),
-    durationDays: Number.isFinite(Number(data.durationDays)) ? Number(data.durationDays) : 3,
-    createdAt: formatTimestamp(data.createdAt),
-    updatedAt: formatTimestamp(data.updatedAt),
-  };
-}
-
-export function isProfileVipCurrentlyActive(profile: UserProfile | null): boolean {
-  if (!profile || !profile.vipActive || !profile.vipExpiresAt) return false;
-  const expiryMs = new Date(profile.vipExpiresAt).getTime();
-  return Number.isFinite(expiryMs) && expiryMs > Date.now();
-}
-
-export async function checkIsAdminUser(user: User | null): Promise<boolean> {
+export async function verifyAdminAccess(user: User | null): Promise<boolean> {
   if (!user || !user.emailVerified) return false;
-  if (user.email?.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL) return true;
-  const rolePath = `admin_roles/${user.uid}`;
+  if (user.email?.trim().toLowerCase() === BOOTSTRAP_ADMIN_EMAIL) return true;
   try {
     const snap = await getDoc(doc(db, 'admin_roles', user.uid));
     return snap.exists();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, rolePath);
+  } catch {
+    return false;
   }
 }
 
-export async function syncUserProfile(user: User, isAdmin: boolean): Promise<UserProfile | null> {
-  if (!user.emailVerified) return null;
-  const profileRef = doc(db, 'profiles', user.uid);
+// ---------- Auth: Ordinary Users (Name + Password ONLY) ----------
+
+export async function registerUserWithNamePassword(params: {
+  username: string;
+  password: string;
+  country: string;
+  currency: string;
+  language: Language;
+}): Promise<UserProfile> {
+  const email = usernameToAuthEmail(params.username);
+  const slug = normalizeUsernameSlug(params.username);
+  const cred = await createUserWithEmailAndPassword(auth, email, params.password);
+  const displayName = params.username.trim().slice(0, 80);
+
+  await updateProfile(cred.user, { displayName });
+
+  const profileRef = doc(db, 'profiles', cred.user.uid);
+  const payload = {
+    uid: cred.user.uid,
+    username: slug,
+    displayName,
+    email,
+    role: 'viewer' as const,
+    country: params.country,
+    currency: params.currency,
+    language: params.language,
+    rewardPoints: 0,
+    status: 'active' as const,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
   try {
-    const existing = await getDoc(profileRef);
-    const displayName = (user.displayName || 'Viewer').slice(0, 100);
-    const photoUrl = (user.photoURL || '').slice(0, 2048);
-    const email = (user.email || '').slice(0, 160);
+    await setDoc(profileRef, payload);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `profiles/${cred.user.uid}`);
+  }
 
-    if (!existing.exists()) {
-      await setDoc(profileRef, {
-        uid: user.uid,
-        email,
-        displayName,
-        photoUrl,
-        role: isAdmin ? 'admin' : 'viewer',
-        vipActive: false,
-        vipExpiresAt: '',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      return {
-        uid: user.uid,
-        email,
-        displayName,
-        photoUrl,
-        role: isAdmin ? 'admin' : 'viewer',
-        vipActive: false,
-        vipExpiresAt: '',
-      };
-    } else {
-      const data = existing.data();
-      return {
-        uid: String(data.uid || user.uid),
-        email: String(data.email || email),
-        displayName: String(data.displayName || displayName),
-        photoUrl: String(data.photoUrl || photoUrl),
-        role: data.role === 'admin' ? 'admin' : 'viewer',
-        vipActive: Boolean(data.vipActive),
-        vipExpiresAt: formatTimestamp(data.vipExpiresAt),
-        createdAt: formatTimestamp(data.createdAt),
-        updatedAt: formatTimestamp(data.updatedAt),
-      };
-    }
-  } catch (error) {
-    console.warn('Profile sync skipped:', error);
-    return null;
+  return {
+    uid: cred.user.uid,
+    username: slug,
+    displayName,
+    email,
+    role: 'viewer',
+    country: params.country,
+    currency: params.currency,
+    language: params.language,
+    rewardPoints: 0,
+    status: 'active',
+    createdAtMs: Date.now(),
+    updatedAtMs: Date.now(),
+  };
+}
+
+export async function signInUserWithNamePassword(
+  username: string,
+  password: string
+): Promise<User> {
+  const email = usernameToAuthEmail(username);
+  const cred = await signInWithEmailAndPassword(auth, email, password);
+  return cred.user;
+}
+
+export async function signInAdminWithGoogle(): Promise<User> {
+  const cred = await signInWithPopup(auth, googleProvider);
+  return cred.user;
+}
+
+export async function signInAdminWithEmail(email: string, password: string): Promise<User> {
+  const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+  return cred.user;
+}
+
+export async function logoutCurrentUser(): Promise<void> {
+  await signOut(auth);
+}
+
+// ---------- Profiles ----------
+
+export async function fetchUserProfile(uid: string): Promise<UserProfile | null> {
+  try {
+    const snap = await getDoc(doc(db, 'profiles', uid));
+    if (!snap.exists()) return null;
+    const d = snap.data();
+    return {
+      uid: d.uid,
+      username: d.username || 'member',
+      displayName: d.displayName || d.username || 'Member',
+      email: d.email,
+      role: d.role === 'admin' ? 'admin' : 'viewer',
+      country: d.country || 'GLOBAL',
+      currency: d.currency || 'USD',
+      language: d.language === 'bn' ? 'bn' : 'en',
+      rewardPoints: typeof d.rewardPoints === 'number' ? d.rewardPoints : 0,
+      status: d.status === 'suspended' ? 'suspended' : 'active',
+      createdAtMs: tsToMs(d.createdAt),
+      updatedAtMs: tsToMs(d.updatedAt),
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, `profiles/${uid}`);
   }
 }
 
-export async function updateMyDisplayName(uid: string, displayName: string): Promise<string> {
-  const clean = displayName.trim().slice(0, 100);
-  if (!clean) throw new Error('নাম খালি রাখা যাবে না।');
-  const path = `profiles/${uid}`;
+export async function ensureUserProfile(
+  user: User,
+  defaults: { country: string; currency: string; language: Language }
+): Promise<UserProfile> {
+  const existing = await fetchUserProfile(user.uid);
+  if (existing) return existing;
+  const fallbackName = user.displayName?.trim() || user.email?.split('@')[0] || 'member';
+  const slug = normalizeUsernameSlug(fallbackName);
+  const profileRef = doc(db, 'profiles', user.uid);
+  const payload = {
+    uid: user.uid,
+    username: slug,
+    displayName: fallbackName.slice(0, 80),
+    email: user.email || '',
+    role: 'viewer' as const,
+    country: defaults.country,
+    currency: defaults.currency,
+    language: defaults.language,
+    rewardPoints: 0,
+    status: 'active' as const,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  try {
+    await setDoc(profileRef, payload);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `profiles/${user.uid}`);
+  }
+  return {
+    uid: user.uid,
+    username: slug,
+    displayName: fallbackName.slice(0, 80),
+    email: user.email || '',
+    role: 'viewer',
+    country: defaults.country,
+    currency: defaults.currency,
+    language: defaults.language,
+    rewardPoints: 0,
+    status: 'active',
+    createdAtMs: Date.now(),
+    updatedAtMs: Date.now(),
+  };
+}
+
+export async function updateMyPreferences(
+  uid: string,
+  updates: Pick<UserProfile, 'displayName' | 'country' | 'currency' | 'language'>
+): Promise<void> {
   try {
     await updateDoc(doc(db, 'profiles', uid), {
-      displayName: clean,
+      displayName: updates.displayName.trim().slice(0, 80),
+      country: updates.country,
+      currency: updates.currency,
+      language: updates.language,
       updatedAt: serverTimestamp(),
     });
-    return clean;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `profiles/${uid}`);
   }
 }
 
-export async function fetchGeneralSettings(): Promise<GeneralSettings> {
-  const path = 'website_settings/general';
+export async function listAllProfiles(): Promise<UserProfile[]> {
   try {
-    const snap = await getDoc(doc(db, 'website_settings', 'general'));
-    if (!snap.exists()) return { ...DEFAULT_GENERAL_SETTINGS };
-    const d = snap.data();
-    return {
-      siteName: String(d.siteName || DEFAULT_GENERAL_SETTINGS.siteName),
-      tagline: String(d.tagline || DEFAULT_GENERAL_SETTINGS.tagline),
-      footerText: String(d.footerText || DEFAULT_GENERAL_SETTINGS.footerText),
-      contactEmail: String(d.contactEmail || DEFAULT_GENERAL_SETTINGS.contactEmail),
-      logoUrl: String(d.logoUrl || ''),
-      logoText: String(d.logoText || DEFAULT_GENERAL_SETTINGS.logoText),
-      showViews: typeof d.showViews === 'boolean' ? d.showViews : true,
-      allowSearch: typeof d.allowSearch === 'boolean' ? d.allowSearch : true,
-      updatedBy: String(d.updatedBy || ''),
-      updatedAt: formatTimestamp(d.updatedAt),
-    };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, path);
-  }
-}
-
-export async function saveGeneralSettings(
-  settings: GeneralSettings,
-  adminUid: string
-): Promise<GeneralSettings> {
-  const parsed = generalSettingsSchema.parse(settings);
-  const path = 'website_settings/general';
-  try {
-    await setDoc(doc(db, 'website_settings', 'general'), {
-      ...parsed,
-      updatedBy: adminUid,
-      updatedAt: serverTimestamp(),
-    });
-    return { ...parsed, updatedBy: adminUid, updatedAt: new Date().toISOString() };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
-  }
-}
-
-export async function fetchBackgroundSettings(): Promise<BackgroundSettings> {
-  const path = 'website_settings/background';
-  try {
-    const snap = await getDoc(doc(db, 'website_settings', 'background'));
-    if (!snap.exists()) return { ...DEFAULT_BACKGROUND_SETTINGS };
-    const d = snap.data();
-    return {
-      imageUrl: typeof d.imageUrl === 'string' ? d.imageUrl : DEFAULT_BACKGROUND_SETTINGS.imageUrl,
-      enabled: typeof d.enabled === 'boolean' ? d.enabled : true,
-      opacity: Number.isFinite(Number(d.opacity)) ? Number(d.opacity) : 52,
-      blur: Number.isFinite(Number(d.blur)) ? Number(d.blur) : 4,
-      brightness: Number.isFinite(Number(d.brightness)) ? Number(d.brightness) : 78,
-      overlayOpacity: Number.isFinite(Number(d.overlayOpacity)) ? Number(d.overlayOpacity) : 62,
-      position: (['center', 'top', 'bottom', 'left', 'right'].includes(String(d.position))
-        ? d.position
-        : 'center') as BackgroundSettings['position'],
-      size: d.size === 'contain' ? 'contain' : 'cover',
-      updatedBy: String(d.updatedBy || ''),
-      updatedAt: formatTimestamp(d.updatedAt),
-    };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, path);
-  }
-}
-
-export async function saveBackgroundSettings(
-  settings: BackgroundSettings,
-  adminUid: string
-): Promise<BackgroundSettings> {
-  const parsed = backgroundSettingsSchema.parse({
-    ...settings,
-    opacity: Math.round(settings.opacity),
-    blur: Math.round(settings.blur),
-    brightness: Math.round(settings.brightness),
-    overlayOpacity: Math.round(settings.overlayOpacity),
-  });
-  const path = 'website_settings/background';
-  try {
-    await setDoc(doc(db, 'website_settings', 'background'), {
-      ...parsed,
-      updatedBy: adminUid,
-      updatedAt: serverTimestamp(),
-    });
-    return { ...parsed, updatedBy: adminUid, updatedAt: new Date().toISOString() };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
-  }
-}
-
-export async function fetchNoticeSettings(): Promise<NoticeSettings> {
-  const path = 'website_settings/notice';
-  try {
-    const snap = await getDoc(doc(db, 'website_settings', 'notice'));
-    if (!snap.exists()) return { ...DEFAULT_NOTICE_SETTINGS };
-    const d = snap.data();
-    return {
-      enabled: typeof d.enabled === 'boolean' ? d.enabled : true,
-      title: String(d.title || DEFAULT_NOTICE_SETTINGS.title),
-      message: String(d.message || DEFAULT_NOTICE_SETTINGS.message),
-      buttonText: String(d.buttonText || DEFAULT_NOTICE_SETTINGS.buttonText),
-      telegramUrl: String(d.telegramUrl || DEFAULT_NOTICE_SETTINGS.telegramUrl),
-      showEveryVisit: typeof d.showEveryVisit === 'boolean' ? d.showEveryVisit : true,
-      updatedBy: String(d.updatedBy || ''),
-      updatedAt: formatTimestamp(d.updatedAt),
-    };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, path);
-  }
-}
-
-export async function saveNoticeSettings(
-  settings: NoticeSettings,
-  adminUid: string
-): Promise<NoticeSettings> {
-  const parsed = noticeSettingsSchema.parse(settings);
-  const path = 'website_settings/notice';
-  try {
-    await setDoc(doc(db, 'website_settings', 'notice'), {
-      ...parsed,
-      updatedBy: adminUid,
-      updatedAt: serverTimestamp(),
-    });
-    return { ...parsed, updatedBy: adminUid, updatedAt: new Date().toISOString() };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
-  }
-}
-
-export async function fetchVipSettings(): Promise<VipSettings> {
-  const path = 'website_settings/vip';
-  try {
-    const snap = await getDoc(doc(db, 'website_settings', 'vip'));
-    if (!snap.exists()) return { ...DEFAULT_VIP_SETTINGS };
-    const d = snap.data();
-    return {
-      enabled: typeof d.enabled === 'boolean' ? d.enabled : true,
-      packageName: String(d.packageName || DEFAULT_VIP_SETTINGS.packageName),
-      priceBdt: Number.isFinite(Number(d.priceBdt)) ? Number(d.priceBdt) : 30,
-      durationDays: Number.isFinite(Number(d.durationDays)) ? Number(d.durationDays) : 3,
-      paymentNumber: String(d.paymentNumber || DEFAULT_VIP_SETTINGS.paymentNumber),
-      paymentMethods: String(d.paymentMethods || DEFAULT_VIP_SETTINGS.paymentMethods),
-      instructions: String(d.instructions || DEFAULT_VIP_SETTINGS.instructions),
-      updatedBy: String(d.updatedBy || ''),
-      updatedAt: formatTimestamp(d.updatedAt),
-    };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, path);
-  }
-}
-
-export async function saveVipSettings(
-  settings: VipSettings,
-  adminUid: string
-): Promise<VipSettings> {
-  const parsed = vipSettingsSchema.parse({
-    ...settings,
-    priceBdt: Math.round(settings.priceBdt),
-    durationDays: Math.round(settings.durationDays),
-  });
-  const path = 'website_settings/vip';
-  try {
-    await setDoc(doc(db, 'website_settings', 'vip'), {
-      ...parsed,
-      updatedBy: adminUid,
-      updatedAt: serverTimestamp(),
-    });
-    return { ...parsed, updatedBy: adminUid, updatedAt: new Date().toISOString() };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
-  }
-}
-
-export async function submitVipRequest(
-  user: User,
-  input: {
-    senderNumber: string;
-    transactionId: string;
-    amount: number;
-    paymentMethod: PaymentMethod;
-  },
-  durationDays: number
-): Promise<VipRequestItem> {
-  const parsed = vipRequestInputSchema.parse(input);
-  const reqId = `vip-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
-  const path = `vip_requests/${reqId}`;
-  try {
-    await setDoc(doc(db, 'vip_requests', reqId), {
-      id: reqId,
-      userId: user.uid,
-      userEmail: (user.email || '').slice(0, 160),
-      userName: (user.displayName || 'User').slice(0, 100),
-      senderNumber: parsed.senderNumber,
-      transactionId: parsed.transactionId,
-      amount: parsed.amount,
-      paymentMethod: parsed.paymentMethod,
-      status: 'pending',
-      adminNote: '',
-      durationDays: Math.max(1, Math.min(365, Math.round(durationDays))),
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-    return {
-      id: reqId,
-      userId: user.uid,
-      userEmail: user.email || '',
-      userName: user.displayName || 'User',
-      ...parsed,
-      status: 'pending',
-      adminNote: '',
-      durationDays,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
-  }
-}
-
-export async function fetchMyVipRequests(uid: string): Promise<VipRequestItem[]> {
-  const path = 'vip_requests';
-  try {
-    const q = query(
-      collection(db, 'vip_requests'),
-      where('userId', '==', uid),
-      limit(30)
-    );
-    const snap = await getDocs(q);
-    return snap.docs
-      .map((d) => mapVipRequest(d.data(), d.id))
-      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, path);
-  }
-}
-
-export async function fetchAllVipRequestsAdmin(): Promise<VipRequestItem[]> {
-  const path = 'vip_requests';
-  try {
-    const snap = await getDocs(query(collection(db, 'vip_requests'), limit(150)));
-    return snap.docs
-      .map((d) => mapVipRequest(d.data(), d.id))
-      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, path);
-  }
-}
-
-export async function approveVipRequest(
-  reqItem: VipRequestItem,
-  adminNote = ''
-): Promise<string> {
-  const path = `vip_requests/${reqItem.id}`;
-  try {
-    const batch = writeBatch(db);
-    const expiresAt = new Date(
-      Date.now() + Math.max(1, reqItem.durationDays) * 24 * 60 * 60 * 1000
-    ).toISOString();
-
-    batch.update(doc(db, 'vip_requests', reqItem.id), {
-      status: 'approved',
-      adminNote: adminNote.slice(0, 300),
-      updatedAt: serverTimestamp(),
-    });
-
-    const profileRef = doc(db, 'profiles', reqItem.userId);
-    const profileSnap = await getDoc(profileRef);
-    if (profileSnap.exists()) {
-      batch.update(profileRef, {
-        vipActive: true,
-        vipExpiresAt: expiresAt,
-        updatedAt: serverTimestamp(),
-      });
-    } else {
-      batch.set(profileRef, {
-        uid: reqItem.userId,
-        email: reqItem.userEmail || 'member@example.com',
-        displayName: reqItem.userName || 'Member',
-        photoUrl: '',
-        role: 'viewer',
-        vipActive: true,
-        vipExpiresAt: expiresAt,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    }
-
-    await batch.commit();
-    return expiresAt;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
-}
-
-export async function rejectVipRequest(
-  reqItem: VipRequestItem,
-  adminNote = ''
-): Promise<void> {
-  const path = `vip_requests/${reqItem.id}`;
-  try {
-    await updateDoc(doc(db, 'vip_requests', reqItem.id), {
-      status: 'rejected',
-      adminNote: adminNote.slice(0, 300),
-      updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
-}
-
-// Local storage helpers for guest Saved Videos & Watch History
-export function readLocalSavedVideos(): SavedVideoItem[] {
-  try {
-    const raw = window.localStorage.getItem(LOCAL_SAVED_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as SavedVideoItem[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-export function writeLocalSavedVideos(items: SavedVideoItem[]): void {
-  try {
-    window.localStorage.setItem(LOCAL_SAVED_KEY, JSON.stringify(items.slice(0, 100)));
-  } catch {
-    // Ignore storage quota issues
-  }
-}
-
-export function readLocalWatchHistory(): WatchHistoryItem[] {
-  try {
-    const raw = window.localStorage.getItem(LOCAL_HISTORY_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as WatchHistoryItem[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-export function writeLocalWatchHistory(items: WatchHistoryItem[]): void {
-  try {
-    window.localStorage.setItem(LOCAL_HISTORY_KEY, JSON.stringify(items.slice(0, 100)));
-  } catch {
-    // Ignore storage quota issues
-  }
-}
-
-export async function fetchSavedVideosCloud(uid: string): Promise<SavedVideoItem[]> {
-  const path = `saved_videos/${uid}/items`;
-  try {
-    const snap = await getDocs(query(collection(db, 'saved_videos', uid, 'items'), limit(100)));
-    return snap.docs
-      .map((d) => {
-        const data = d.data();
-        return {
-          videoId: String(data.videoId || d.id),
-          title: String(data.title || ''),
-          thumbnailUrl: String(data.thumbnailUrl || ''),
-          duration: String(data.duration || '00:00'),
-          categoryId: String(data.categoryId || ''),
-          categoryName: String(data.categoryName || ''),
-          savedCategory: String(data.savedCategory || 'ট্রেন্ডিং'),
-          savedAt: formatTimestamp(data.savedAt) || new Date().toISOString(),
-        };
-      })
-      .sort((a, b) => b.savedAt.localeCompare(a.savedAt));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, path);
-  }
-}
-
-export async function saveVideoCloud(
-  uid: string,
-  video: VideoItem,
-  savedCategory: string
-): Promise<void> {
-  const path = `saved_videos/${uid}/items/${video.id}`;
-  try {
-    await setDoc(doc(db, 'saved_videos', uid, 'items', video.id), {
-      videoId: video.id,
-      title: video.title.slice(0, 140),
-      thumbnailUrl: video.thumbnailUrl.slice(0, 2048),
-      duration: video.duration.slice(0, 20),
-      categoryId: video.categoryId.slice(0, 80),
-      categoryName: video.categoryName.slice(0, 60),
-      savedCategory: savedCategory.slice(0, 60),
-      savedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
-  }
-}
-
-export async function removeSavedVideoCloud(uid: string, videoId: string): Promise<void> {
-  const path = `saved_videos/${uid}/items/${videoId}`;
-  try {
-    await deleteDoc(doc(db, 'saved_videos', uid, 'items', videoId));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
-  }
-}
-
-export async function fetchWatchHistoryCloud(uid: string): Promise<WatchHistoryItem[]> {
-  const path = `watch_history/${uid}/items`;
-  try {
-    const snap = await getDocs(query(collection(db, 'watch_history', uid, 'items'), limit(100)));
-    return snap.docs
-      .map((d) => {
-        const data = d.data();
-        return {
-          videoId: String(data.videoId || d.id),
-          title: String(data.title || ''),
-          thumbnailUrl: String(data.thumbnailUrl || ''),
-          duration: String(data.duration || '00:00'),
-          categoryName: String(data.categoryName || ''),
-          watchedAt: formatTimestamp(data.watchedAt) || new Date().toISOString(),
-        };
-      })
-      .sort((a, b) => b.watchedAt.localeCompare(a.watchedAt));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, path);
-  }
-}
-
-export async function recordWatchHistoryCloud(uid: string, video: VideoItem): Promise<void> {
-  const path = `watch_history/${uid}/items/${video.id}`;
-  try {
-    await setDoc(doc(db, 'watch_history', uid, 'items', video.id), {
-      videoId: video.id,
-      title: video.title.slice(0, 140),
-      thumbnailUrl: video.thumbnailUrl.slice(0, 2048),
-      duration: video.duration.slice(0, 20),
-      categoryName: video.categoryName.slice(0, 60),
-      watchedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    console.warn('Watch history sync skipped:', error);
-  }
-}
-
-export async function removeWatchHistoryCloud(uid: string, videoId: string): Promise<void> {
-  const path = `watch_history/${uid}/items/${videoId}`;
-  try {
-    await deleteDoc(doc(db, 'watch_history', uid, 'items', videoId));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
-  }
-}
-
-export async function clearWatchHistoryCloud(uid: string, videoIds: string[]): Promise<void> {
-  const path = `watch_history/${uid}/items`;
-  try {
-    const batch = writeBatch(db);
-    videoIds.forEach((vid) => {
-      batch.delete(doc(db, 'watch_history', uid, 'items', vid));
-    });
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
-  }
-}
-
-export async function fetchPublicVideos(): Promise<{ items: VideoItem[]; fromDatabase: boolean }> {
-  const path = 'videos';
-  try {
-    const q = query(
-      collection(db, 'videos'),
-      where('status', '==', 'published'),
-      limit(60)
-    );
-    const snap = await getDocs(q);
-    if (snap.empty) {
-      return { items: STARTER_VIDEOS, fromDatabase: false };
-    }
-    const items = snap.docs
-      .map((d) => mapVideo(d.data(), d.id))
-      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
-    return { items, fromDatabase: true };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, path);
-  }
-}
-
-export async function fetchAllVideosAdmin(): Promise<VideoItem[]> {
-  const path = 'videos';
-  try {
-    const snap = await getDocs(query(collection(db, 'videos'), limit(120)));
-    return snap.docs
-      .map((d) => mapVideo(d.data(), d.id))
-      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, path);
-  }
-}
-
-export async function createVideo(
-  input: Omit<VideoItem, 'ownerId' | 'createdAt' | 'updatedAt'>,
-  adminUid: string
-): Promise<VideoItem> {
-  const parsed = videoInputSchema.parse(input);
-  const path = `videos/${parsed.id}`;
-  try {
-    await setDoc(doc(db, 'videos', parsed.id), {
-      ...parsed,
-      ownerId: adminUid,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-    return {
-      ...parsed,
-      ownerId: adminUid,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
-  }
-}
-
-export async function updateVideo(
-  videoId: string,
-  updates: Partial<
-    Pick<
-      VideoItem,
-      | 'title'
-      | 'description'
-      | 'thumbnailUrl'
-      | 'videoUrl'
-      | 'categoryId'
-      | 'categoryName'
-      | 'duration'
-      | 'views'
-      | 'status'
-      | 'featured'
-    >
-  >
-): Promise<void> {
-  const path = `videos/${videoId}`;
-  try {
-    await updateDoc(doc(db, 'videos', videoId), {
-      ...updates,
-      updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
-}
-
-export async function deleteVideo(videoId: string): Promise<void> {
-  const path = `videos/${videoId}`;
-  try {
-    await deleteDoc(doc(db, 'videos', videoId));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
-  }
-}
-
-export async function fetchCategories(): Promise<{ items: CategoryItem[]; fromDatabase: boolean }> {
-  const path = 'categories';
-  try {
-    const snap = await getDocs(query(collection(db, 'categories'), orderBy('order', 'asc'), limit(50)));
-    if (snap.empty) {
-      return { items: STARTER_CATEGORIES, fromDatabase: false };
-    }
-    return {
-      items: snap.docs.map((d) => mapCategory(d.data(), d.id)),
-      fromDatabase: true,
-    };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, path);
-  }
-}
-
-export async function saveCategory(
-  input: Omit<CategoryItem, 'ownerId' | 'createdAt' | 'updatedAt'>,
-  adminUid: string,
-  isExisting: boolean
-): Promise<CategoryItem> {
-  const parsed = categoryInputSchema.parse(input);
-  const path = `categories/${parsed.id}`;
-  try {
-    if (isExisting) {
-      await updateDoc(doc(db, 'categories', parsed.id), {
-        name: parsed.name,
-        slug: parsed.slug,
-        description: parsed.description,
-        color: parsed.color,
-        order: parsed.order,
-        updatedAt: serverTimestamp(),
-      });
-    } else {
-      await setDoc(doc(db, 'categories', parsed.id), {
-        ...parsed,
-        ownerId: adminUid,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    }
-    return { ...parsed, ownerId: adminUid };
-  } catch (error) {
-    handleFirestoreError(error, isExisting ? OperationType.UPDATE : OperationType.CREATE, path);
-  }
-}
-
-export async function deleteCategory(categoryId: string): Promise<void> {
-  const path = `categories/${categoryId}`;
-  try {
-    await deleteDoc(doc(db, 'categories', categoryId));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
-  }
-}
-
-export async function seedStarterLibrary(adminUid: string): Promise<void> {
-  const path = 'videos';
-  try {
-    const batch = writeBatch(db);
-    for (const cat of STARTER_CATEGORIES) {
-      batch.set(doc(db, 'categories', cat.id), {
-        id: cat.id,
-        name: cat.name,
-        slug: cat.slug,
-        description: cat.description,
-        color: cat.color,
-        order: cat.order,
-        ownerId: adminUid,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    }
-    for (const vid of STARTER_VIDEOS) {
-      batch.set(doc(db, 'videos', vid.id), {
-        id: vid.id,
-        title: vid.title,
-        description: vid.description,
-        thumbnailUrl: vid.thumbnailUrl,
-        videoUrl: vid.videoUrl,
-        categoryId: vid.categoryId,
-        categoryName: vid.categoryName,
-        duration: vid.duration,
-        views: vid.views,
-        status: vid.status,
-        featured: vid.featured,
-        ownerId: adminUid,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    }
-    batch.set(doc(db, 'website_settings', 'general'), {
-      ...DEFAULT_GENERAL_SETTINGS,
-      updatedBy: adminUid,
-      updatedAt: serverTimestamp(),
-    });
-    batch.set(doc(db, 'website_settings', 'background'), {
-      ...DEFAULT_BACKGROUND_SETTINGS,
-      updatedBy: adminUid,
-      updatedAt: serverTimestamp(),
-    });
-    batch.set(doc(db, 'website_settings', 'notice'), {
-      ...DEFAULT_NOTICE_SETTINGS,
-      updatedBy: adminUid,
-      updatedAt: serverTimestamp(),
-    });
-    batch.set(doc(db, 'website_settings', 'vip'), {
-      ...DEFAULT_VIP_SETTINGS,
-      updatedBy: adminUid,
-      updatedAt: serverTimestamp(),
-    });
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
-  }
-}
-
-export async function fetchAdminRoles(): Promise<AdminRoleRecord[]> {
-  const path = 'admin_roles';
-  try {
-    const snap = await getDocs(query(collection(db, 'admin_roles'), limit(50)));
-    return snap.docs.map((d) => {
-      const data = d.data();
+    const snap = await getDocs(query(collection(db, 'profiles'), limit(200)));
+    return snap.docs.map((dSnap) => {
+      const d = dSnap.data();
       return {
-        uid: String(data.uid || d.id),
-        email: String(data.email || ''),
-        role: data.role === 'super_admin' ? 'super_admin' : 'admin',
-        displayName: String(data.displayName || ''),
-        createdAt: formatTimestamp(data.createdAt),
+        uid: d.uid || dSnap.id,
+        username: d.username || 'member',
+        displayName: d.displayName || 'Member',
+        email: d.email,
+        role: d.role === 'admin' ? 'admin' : 'viewer',
+        country: d.country || 'GLOBAL',
+        currency: d.currency || 'USD',
+        language: d.language === 'bn' ? 'bn' : 'en',
+        rewardPoints: typeof d.rewardPoints === 'number' ? d.rewardPoints : 0,
+        status: d.status === 'suspended' ? 'suspended' : 'active',
+        createdAtMs: tsToMs(d.createdAt),
+        updatedAtMs: tsToMs(d.updatedAt),
       };
     });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, path);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'profiles');
+  }
+}
+
+export async function adminUpdateUserStatus(
+  uid: string,
+  status: 'active' | 'suspended'
+): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'profiles', uid), {
+      status,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `profiles/${uid}`);
+  }
+}
+
+// ---------- Categories ----------
+
+export async function listCategories(): Promise<SiteCategory[]> {
+  try {
+    const snap = await getDocs(
+      query(collection(db, 'site_categories'), where('sortOrder', '>=', 0), limit(50))
+    );
+    if (snap.empty) {
+      return DEFAULT_CATEGORIES;
+    }
+    const items: SiteCategory[] = snap.docs.map((dSnap) => {
+      const d = dSnap.data();
+      return {
+        id: d.id || dSnap.id,
+        slug: d.slug || dSnap.id,
+        name: d.name || dSnap.id,
+        nameBn: d.nameBn,
+        description: d.description,
+        isInvestmentType: Boolean(d.isInvestmentType),
+        sortOrder: typeof d.sortOrder === 'number' ? d.sortOrder : 99,
+        iconName: d.iconName,
+        createdAtMs: tsToMs(d.createdAt),
+      };
+    });
+    items.sort((a, b) => a.sortOrder - b.sortOrder);
+    try {
+      localStorage.setItem(CACHE_KEY_CATS, JSON.stringify(items));
+    } catch {
+      // Ignore storage quota errors
+    }
+    return items;
+  } catch {
+    try {
+      const cached = localStorage.getItem(CACHE_KEY_CATS);
+      if (cached) return JSON.parse(cached) as SiteCategory[];
+    } catch {
+      // Ignore parse errors
+    }
+    return DEFAULT_CATEGORIES;
+  }
+}
+
+export async function saveCategory(cat: SiteCategory): Promise<void> {
+  const id = cat.id.trim() || makeSlugId('cat', cat.name);
+  try {
+    await setDoc(doc(db, 'site_categories', id), {
+      id,
+      slug: cat.slug.trim() || id,
+      name: cat.name.trim(),
+      nameBn: (cat.nameBn || '').trim(),
+      description: (cat.description || '').trim(),
+      isInvestmentType: Boolean(cat.isInvestmentType),
+      sortOrder: Number.isFinite(cat.sortOrder) ? cat.sortOrder : 10,
+      iconName: (cat.iconName || 'Compass').trim(),
+      createdAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `site_categories/${id}`);
+  }
+}
+
+export async function deleteCategory(id: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'site_categories', id));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `site_categories/${id}`);
+  }
+}
+
+export async function seedDefaultCategories(): Promise<void> {
+  for (const cat of DEFAULT_CATEGORIES) {
+    await saveCategory(cat);
+  }
+}
+
+// ---------- Earning Sites ----------
+
+function mapSiteDoc(id: string, d: Record<string, unknown>): EarningSite {
+  return {
+    id: (d.id as string) || id,
+    name: (d.name as string) || 'Untitled',
+    logoUrl: (d.logoUrl as string) || undefined,
+    description: (d.description as string) || '',
+    categoryId: (d.categoryId as string) || 'other-opportunities',
+    howItWorks: (d.howItWorks as string) || '',
+    earningMethods: Array.isArray(d.earningMethods) ? (d.earningMethods as string[]) : [],
+    minimumWithdrawal: (d.minimumWithdrawal as string) || '',
+    minimumWithdrawalUsd:
+      typeof d.minimumWithdrawalUsd === 'number' ? d.minimumWithdrawalUsd : undefined,
+    paymentMethods: Array.isArray(d.paymentMethods) ? (d.paymentMethods as string[]) : [],
+    supportedCountries: Array.isArray(d.supportedCountries)
+      ? (d.supportedCountries as string[])
+      : [],
+    ageRequirement: (d.ageRequirement as string) || '',
+    investmentRequired: Boolean(d.investmentRequired),
+    investmentDetails: (d.investmentDetails as string) || '',
+    feesInfo: (d.feesInfo as string) || '',
+    riskLevel:
+      d.riskLevel === 'low' ||
+      d.riskLevel === 'medium' ||
+      d.riskLevel === 'high' ||
+      d.riskLevel === 'unknown'
+        ? d.riskLevel
+        : 'unknown',
+    riskInformation: (d.riskInformation as string) || '',
+    paymentProofUrl: (d.paymentProofUrl as string) || undefined,
+    paymentProofNote: (d.paymentProofNote as string) || '',
+    referralLink: (d.referralLink as string) || '',
+    verificationStatus:
+      d.verificationStatus === 'verified' ||
+      d.verificationStatus === 'pending' ||
+      d.verificationStatus === 'unverified' ||
+      d.verificationStatus === 'warning'
+        ? d.verificationStatus
+        : 'unverified',
+    lastVerifiedDate: (d.lastVerifiedDate as string) || '',
+    featured: Boolean(d.featured),
+    published: Boolean(d.published),
+    createdAtMs: tsToMs(d.createdAt),
+    updatedAtMs: tsToMs(d.updatedAt),
+  };
+}
+
+export async function listEarningSites(includeUnpublished = false): Promise<EarningSite[]> {
+  try {
+    const q = includeUnpublished
+      ? query(collection(db, 'earning_sites'), limit(300))
+      : query(
+          collection(db, 'earning_sites'),
+          where('published', '==', true),
+          limit(200)
+        );
+    const snap = await getDocs(q);
+    const sites = snap.docs
+      .map((dSnap) => mapSiteDoc(dSnap.id, dSnap.data() as Record<string, unknown>))
+      .sort((a, b) => (b.updatedAtMs || 0) - (a.updatedAtMs || 0));
+    if (!includeUnpublished) {
+      try {
+        localStorage.setItem(CACHE_KEY_SITES, JSON.stringify(sites));
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    return sites;
+  } catch {
+    if (!includeUnpublished) {
+      try {
+        const cached = localStorage.getItem(CACHE_KEY_SITES);
+        if (cached) return JSON.parse(cached) as EarningSite[];
+      } catch {
+        // Ignore parse errors
+      }
+    }
+    return [];
+  }
+}
+
+export async function saveEarningSite(
+  site: Omit<EarningSite, 'id' | 'createdAtMs' | 'updatedAtMs'> & { id?: string }
+): Promise<string> {
+  const isNew = !site.id;
+  const id = site.id || makeSlugId('site', site.name);
+  const ref = doc(db, 'earning_sites', id);
+
+  const common = {
+    id,
+    name: site.name.trim(),
+    logoUrl: (site.logoUrl || '').trim(),
+    description: site.description.trim(),
+    categoryId: site.categoryId,
+    howItWorks: (site.howItWorks || '').trim(),
+    earningMethods: site.earningMethods.slice(0, 15),
+    minimumWithdrawal: (site.minimumWithdrawal || '').trim(),
+    ...(typeof site.minimumWithdrawalUsd === 'number'
+      ? { minimumWithdrawalUsd: site.minimumWithdrawalUsd }
+      : {}),
+    paymentMethods: site.paymentMethods.slice(0, 20),
+    supportedCountries: site.supportedCountries.slice(0, 60),
+    ageRequirement: (site.ageRequirement || '').trim(),
+    investmentRequired: Boolean(site.investmentRequired),
+    investmentDetails: (site.investmentDetails || '').trim(),
+    feesInfo: (site.feesInfo || '').trim(),
+    riskLevel: site.riskLevel,
+    riskInformation: (site.riskInformation || '').trim(),
+    paymentProofUrl: (site.paymentProofUrl || '').trim(),
+    paymentProofNote: (site.paymentProofNote || '').trim(),
+    referralLink: site.referralLink.trim(),
+    verificationStatus: site.verificationStatus,
+    lastVerifiedDate: (site.lastVerifiedDate || '').trim(),
+    featured: Boolean(site.featured),
+    published: Boolean(site.published),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    if (isNew) {
+      await setDoc(ref, { ...common, createdAt: serverTimestamp() });
+    } else {
+      await updateDoc(ref, common);
+    }
+  } catch (err) {
+    handleFirestoreError(err, isNew ? OperationType.CREATE : OperationType.UPDATE, `earning_sites/${id}`);
+  }
+  return id;
+}
+
+export async function deleteEarningSite(id: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'earning_sites', id));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `earning_sites/${id}`);
+  }
+}
+
+// ---------- Favorites ----------
+
+export async function listMyFavorites(uid: string): Promise<string[]> {
+  try {
+    const snap = await getDocs(
+      query(collection(db, 'user_favorites', uid, 'items'), limit(200))
+    );
+    return snap.docs.map((d) => d.id);
+  } catch {
+    return [];
+  }
+}
+
+export async function toggleFavoriteSite(
+  uid: string,
+  siteId: string,
+  shouldSave: boolean
+): Promise<void> {
+  const ref = doc(db, 'user_favorites', uid, 'items', siteId);
+  try {
+    if (shouldSave) {
+      await setDoc(ref, { siteId, createdAt: serverTimestamp() });
+    } else {
+      await deleteDoc(ref);
+    }
+  } catch (err) {
+    handleFirestoreError(
+      err,
+      shouldSave ? OperationType.CREATE : OperationType.DELETE,
+      `user_favorites/${uid}/items/${siteId}`
+    );
+  }
+}
+
+// ---------- Watch & Earn ----------
+
+export async function listWatchEarnItems(includeUnpublished = false): Promise<WatchEarnItem[]> {
+  try {
+    const q = includeUnpublished
+      ? query(collection(db, 'watch_earn_items'), limit(100))
+      : query(
+          collection(db, 'watch_earn_items'),
+          where('published', '==', true),
+          limit(100)
+        );
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((dSnap) => {
+        const d = dSnap.data();
+        return {
+          id: d.id || dSnap.id,
+          title: d.title || 'Untitled',
+          description: d.description || '',
+          mediaUrl: d.mediaUrl || '',
+          thumbnailUrl: d.thumbnailUrl || undefined,
+          rewardPoints: typeof d.rewardPoints === 'number' ? d.rewardPoints : 0,
+          dailyLimit: typeof d.dailyLimit === 'number' ? d.dailyLimit : 1,
+          durationSeconds: typeof d.durationSeconds === 'number' ? d.durationSeconds : 0,
+          rewardedAdApproved: Boolean(d.rewardedAdApproved),
+          requiresManualReview: Boolean(d.requiresManualReview ?? true),
+          published: Boolean(d.published),
+          createdAtMs: tsToMs(d.createdAt),
+          updatedAtMs: tsToMs(d.updatedAt),
+        } as WatchEarnItem;
+      })
+      .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+  } catch {
+    return [];
+  }
+}
+
+export async function saveWatchEarnItem(
+  item: Omit<WatchEarnItem, 'id' | 'createdAtMs' | 'updatedAtMs'> & { id?: string }
+): Promise<string> {
+  const isNew = !item.id;
+  const id = item.id || makeSlugId('watch', item.title);
+  const ref = doc(db, 'watch_earn_items', id);
+  const common = {
+    id,
+    title: item.title.trim(),
+    description: (item.description || '').trim(),
+    mediaUrl: item.mediaUrl.trim(),
+    thumbnailUrl: (item.thumbnailUrl || '').trim(),
+    rewardPoints: Math.max(0, Math.min(10000, Number(item.rewardPoints) || 0)),
+    dailyLimit: Math.max(1, Math.min(100, Math.round(Number(item.dailyLimit) || 1))),
+    durationSeconds: Math.max(0, Math.min(14400, Math.round(Number(item.durationSeconds) || 0))),
+    rewardedAdApproved: Boolean(item.rewardedAdApproved),
+    requiresManualReview: true,
+    published: Boolean(item.published),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    if (isNew) {
+      await setDoc(ref, { ...common, createdAt: serverTimestamp() });
+    } else {
+      await updateDoc(ref, common);
+    }
+  } catch (err) {
+    handleFirestoreError(err, isNew ? OperationType.CREATE : OperationType.UPDATE, `watch_earn_items/${id}`);
+  }
+  return id;
+}
+
+export async function deleteWatchEarnItem(id: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'watch_earn_items', id));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `watch_earn_items/${id}`);
+  }
+}
+
+// ---------- Reward Claims (Anti-fraud pending approval flow) ----------
+
+export async function submitRewardClaim(params: {
+  userId: string;
+  username: string;
+  item: WatchEarnItem;
+}): Promise<string> {
+  const claimDay = getTodayUtcKey();
+  const id = `claim-${params.userId.slice(0, 10)}-${params.item.id.slice(0, 16)}-${Date.now().toString(36)}`;
+  try {
+    await setDoc(doc(db, 'reward_claims', id), {
+      id,
+      userId: params.userId,
+      username: params.username.slice(0, 80),
+      itemId: params.item.id,
+      itemTitle: params.item.title.slice(0, 160),
+      rewardPoints: params.item.rewardPoints,
+      claimDay,
+      status: 'pending',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `reward_claims/${id}`);
+  }
+  return id;
+}
+
+export async function listMyRewardClaims(uid: string): Promise<RewardClaim[]> {
+  try {
+    const snap = await getDocs(
+      query(
+        collection(db, 'reward_claims'),
+        where('userId', '==', uid),
+        limit(100)
+      )
+    );
+    return snap.docs
+      .map((dSnap) => {
+        const d = dSnap.data();
+        return {
+          id: d.id || dSnap.id,
+          userId: d.userId,
+          username: d.username,
+          itemId: d.itemId,
+          itemTitle: d.itemTitle,
+          rewardPoints: typeof d.rewardPoints === 'number' ? d.rewardPoints : 0,
+          claimDay: d.claimDay || '',
+          status: (d.status || 'pending') as RewardClaimStatus,
+          reviewNote: d.reviewNote,
+          createdAtMs: tsToMs(d.createdAt),
+          updatedAtMs: tsToMs(d.updatedAt),
+        };
+      })
+      .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+  } catch {
+    return [];
+  }
+}
+
+export async function listAllRewardClaims(): Promise<RewardClaim[]> {
+  try {
+    const snap = await getDocs(query(collection(db, 'reward_claims'), limit(200)));
+    return snap.docs
+      .map((dSnap) => {
+        const d = dSnap.data();
+        return {
+          id: d.id || dSnap.id,
+          userId: d.userId,
+          username: d.username,
+          itemId: d.itemId,
+          itemTitle: d.itemTitle,
+          rewardPoints: typeof d.rewardPoints === 'number' ? d.rewardPoints : 0,
+          claimDay: d.claimDay || '',
+          status: (d.status || 'pending') as RewardClaimStatus,
+          reviewNote: d.reviewNote,
+          createdAtMs: tsToMs(d.createdAt),
+          updatedAtMs: tsToMs(d.updatedAt),
+        };
+      })
+      .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'reward_claims');
+  }
+}
+
+export async function reviewRewardClaim(
+  claimId: string,
+  decision: 'approved' | 'rejected',
+  reviewNote: string
+): Promise<void> {
+  const claimRef = doc(db, 'reward_claims', claimId);
+  try {
+    await runTransaction(db, async (tx) => {
+      const claimSnap = await tx.get(claimRef);
+      if (!claimSnap.exists()) throw new Error('Claim not found.');
+      const claimData = claimSnap.data();
+      if (claimData.status !== 'pending') {
+        throw new Error('This claim has already been processed.');
+      }
+
+      tx.update(claimRef, {
+        status: decision,
+        reviewNote: reviewNote.trim().slice(0, 400),
+        updatedAt: serverTimestamp(),
+      });
+
+      if (decision === 'approved') {
+        const profileRef = doc(db, 'profiles', claimData.userId);
+        const profileSnap = await tx.get(profileRef);
+        if (profileSnap.exists()) {
+          tx.update(profileRef, {
+            rewardPoints: increment(Number(claimData.rewardPoints) || 0),
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `reward_claims/${claimId}`);
+  }
+}
+
+// ---------- Notifications ----------
+
+export async function listNotifications(
+  userId?: string | null,
+  includeInactive = false
+): Promise<NotificationItem[]> {
+  try {
+    const q = includeInactive
+      ? query(collection(db, 'notifications'), limit(100))
+      : query(
+          collection(db, 'notifications'),
+          where('active', '==', true),
+          limit(50)
+        );
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((dSnap) => {
+        const d = dSnap.data();
+        return {
+          id: d.id || dSnap.id,
+          title: d.title || '',
+          message: d.message || '',
+          level: (d.level || 'info') as 'info' | 'warning' | 'success',
+          targetUserId: d.targetUserId || '',
+          active: Boolean(d.active),
+          createdAtMs: tsToMs(d.createdAt),
+        };
+      })
+      .filter((n) => includeInactive || !n.targetUserId || (userId && n.targetUserId === userId))
+      .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+  } catch {
+    return [];
+  }
+}
+
+export async function saveNotification(params: {
+  title: string;
+  message: string;
+  level: 'info' | 'warning' | 'success';
+  targetUserId?: string;
+  active: boolean;
+}): Promise<string> {
+  const id = makeSlugId('note', params.title);
+  try {
+    await setDoc(doc(db, 'notifications', id), {
+      id,
+      title: params.title.trim().slice(0, 140),
+      message: params.message.trim().slice(0, 1200),
+      level: params.level,
+      targetUserId: (params.targetUserId || '').trim(),
+      active: Boolean(params.active),
+      createdAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `notifications/${id}`);
+  }
+  return id;
+}
+
+export async function deleteNotification(id: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'notifications', id));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `notifications/${id}`);
+  }
+}
+
+// ---------- User Reports ----------
+
+export async function submitUserReport(params: {
+  siteId: string;
+  siteName: string;
+  reporterId: string;
+  reporterName: string;
+  reason: ReportReason;
+  details: string;
+}): Promise<string> {
+  const id = makeSlugId('rep', params.siteId);
+  try {
+    await setDoc(doc(db, 'user_reports', id), {
+      id,
+      siteId: params.siteId,
+      siteName: params.siteName.slice(0, 120),
+      reporterId: params.reporterId,
+      reporterName: params.reporterName.slice(0, 80),
+      reason: params.reason,
+      details: params.details.trim().slice(0, 1200),
+      status: 'open',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `user_reports/${id}`);
+  }
+  return id;
+}
+
+export async function listAllReports(): Promise<UserReport[]> {
+  try {
+    const snap = await getDocs(
+      query(collection(db, 'user_reports'), orderBy('createdAt', 'desc'), limit(200))
+    );
+    return snap.docs.map((dSnap) => {
+      const d = dSnap.data();
+      return {
+        id: d.id || dSnap.id,
+        siteId: d.siteId,
+        siteName: d.siteName,
+        reporterId: d.reporterId,
+        reporterName: d.reporterName,
+        reason: (d.reason || 'other') as ReportReason,
+        details: d.details || '',
+        status: (d.status || 'open') as ReportStatus,
+        adminNote: d.adminNote,
+        createdAtMs: tsToMs(d.createdAt),
+        updatedAtMs: tsToMs(d.updatedAt),
+      };
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function updateReportStatus(
+  id: string,
+  status: ReportStatus,
+  adminNote: string
+): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'user_reports', id), {
+      status,
+      adminNote: adminNote.trim().slice(0, 400),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `user_reports/${id}`);
+  }
+}
+
+// ---------- Site Config (general, ads, homepage) ----------
+
+export async function fetchSiteConfigs(): Promise<{
+  general: GeneralConfig;
+  ads: AdsConfig;
+  homepage: HomepageConfig;
+}> {
+  try {
+    const [genSnap, adsSnap, homeSnap] = await Promise.all([
+      getDoc(doc(db, 'site_config', 'general')),
+      getDoc(doc(db, 'site_config', 'ads')),
+      getDoc(doc(db, 'site_config', 'homepage')),
+    ]);
+    return {
+      general: genSnap.exists()
+        ? { ...DEFAULT_GENERAL_CONFIG, ...(genSnap.data() as Partial<GeneralConfig>) }
+        : DEFAULT_GENERAL_CONFIG,
+      ads: adsSnap.exists()
+        ? { ...DEFAULT_ADS_CONFIG, ...(adsSnap.data() as Partial<AdsConfig>) }
+        : DEFAULT_ADS_CONFIG,
+      homepage: homeSnap.exists()
+        ? { ...DEFAULT_HOMEPAGE_CONFIG, ...(homeSnap.data() as Partial<HomepageConfig>) }
+        : DEFAULT_HOMEPAGE_CONFIG,
+    };
+  } catch {
+    return {
+      general: DEFAULT_GENERAL_CONFIG,
+      ads: DEFAULT_ADS_CONFIG,
+      homepage: DEFAULT_HOMEPAGE_CONFIG,
+    };
+  }
+}
+
+export async function saveGeneralConfig(config: GeneralConfig): Promise<void> {
+  try {
+    await setDoc(doc(db, 'site_config', 'general'), {
+      brandName: config.brandName.trim().slice(0, 40) || 'ARHOT',
+      tagline: config.tagline.trim().slice(0, 140),
+      taglineBn: config.taglineBn.trim().slice(0, 160),
+      contactEmail: config.contactEmail.trim().slice(0, 140),
+      disclaimer: config.disclaimer.trim().slice(0, 800),
+      disclaimerBn: config.disclaimerBn.trim().slice(0, 900),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, 'site_config/general');
+  }
+}
+
+export async function saveAdsConfig(config: AdsConfig): Promise<void> {
+  try {
+    await setDoc(doc(db, 'site_config', 'ads'), {
+      enabled: Boolean(config.enabled),
+      preRedirectEnabled: Boolean(config.preRedirectEnabled),
+      displaySeconds: Math.min(15, Math.max(2, Math.round(config.displaySeconds || 5))),
+      providerName: config.providerName.trim().slice(0, 80),
+      adUnitLabel: config.adUnitLabel.trim().slice(0, 80) || 'Sponsored message',
+      adSlotCode: config.adSlotCode.trim().slice(0, 240),
+      rewardedAdsEnabled: Boolean(config.rewardedAdsEnabled),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, 'site_config/ads');
+  }
+}
+
+export async function saveHomepageConfig(config: HomepageConfig): Promise<void> {
+  try {
+    await setDoc(doc(db, 'site_config', 'homepage'), {
+      heroEyebrow: config.heroEyebrow.trim().slice(0, 60),
+      heroEyebrowBn: config.heroEyebrowBn.trim().slice(0, 80),
+      heroTitle: config.heroTitle.trim().slice(0, 160),
+      heroTitleBn: config.heroTitleBn.trim().slice(0, 200),
+      heroSubtitle: config.heroSubtitle.trim().slice(0, 420),
+      heroSubtitleBn: config.heroSubtitleBn.trim().slice(0, 500),
+      featuredTitle: config.featuredTitle.trim().slice(0, 80),
+      featuredTitleBn: config.featuredTitleBn.trim().slice(0, 100),
+      noticeText: config.noticeText.trim().slice(0, 300),
+      noticeTextBn: config.noticeTextBn.trim().slice(0, 360),
+      showNoticeBanner: Boolean(config.showNoticeBanner),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, 'site_config/homepage');
   }
 }

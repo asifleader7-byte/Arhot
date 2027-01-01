@@ -1,206 +1,253 @@
 {
   "entities": {
-    "Video": {
-      "title": "Video",
-      "description": "A streaming video entry managed by administrators and viewed by visitors.",
+    "SiteCategory": {
+      "title": "SiteCategory",
+      "description": "Category for organizing worldwide earning websites.",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
-        "description": { "type": "string", "maxLength": 3000 },
-        "thumbnailUrl": { "type": "string", "maxLength": 2048 },
-        "videoUrl": { "type": "string", "minLength": 1, "maxLength": 2048 },
-        "categoryId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "categoryName": { "type": "string", "minLength": 1, "maxLength": 60 },
-        "duration": { "type": "string", "minLength": 1, "maxLength": 20 },
-        "views": { "type": "integer" },
-        "status": { "type": "string", "enum": ["published", "draft"] },
-        "featured": { "type": "boolean" },
-        "ownerId": { "type": "string", "maxLength": 128 },
-        "createdAt": { "type": "string", "format": "date-time" },
-        "updatedAt": { "type": "string", "format": "date-time" }
+        "id": { "type": "string", "maxLength": 80 },
+        "slug": { "type": "string", "maxLength": 80 },
+        "name": { "type": "string", "maxLength": 100 },
+        "nameBn": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 400 },
+        "isInvestmentType": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "iconName": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["id", "title", "description", "thumbnailUrl", "videoUrl", "categoryId", "categoryName", "duration", "views", "status", "featured", "ownerId", "createdAt", "updatedAt"]
+      "required": ["id", "slug", "name", "isInvestmentType", "sortOrder"]
     },
-    "Category": {
-      "title": "Category",
-      "description": "A content category used to organize and filter videos.",
+    "EarningSite": {
+      "title": "EarningSite",
+      "description": "Curated online earning website entry managed by the admin.",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
-        "slug": { "type": "string", "minLength": 1, "maxLength": 60, "pattern": "^[a-z0-9\\-]+$" },
-        "description": { "type": "string", "maxLength": 300 },
-        "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "maxLength": 7 },
-        "order": { "type": "integer" },
-        "ownerId": { "type": "string", "maxLength": 128 },
-        "createdAt": { "type": "string", "format": "date-time" },
-        "updatedAt": { "type": "string", "format": "date-time" }
-      },
-      "required": ["id", "name", "slug", "description", "color", "order", "ownerId", "createdAt", "updatedAt"]
-    },
-    "GeneralSettings": {
-      "title": "GeneralSettings",
-      "description": "Public branding, identity, and display settings managed by admins.",
-      "type": "object",
-      "properties": {
-        "siteName": { "type": "string", "minLength": 1, "maxLength": 80 },
-        "tagline": { "type": "string", "maxLength": 180 },
-        "footerText": { "type": "string", "maxLength": 240 },
-        "contactEmail": { "type": "string", "maxLength": 160 },
-        "logoUrl": { "type": "string", "maxLength": 2048 },
-        "logoText": { "type": "string", "minLength": 1, "maxLength": 40 },
-        "showViews": { "type": "boolean" },
-        "allowSearch": { "type": "boolean" },
-        "updatedBy": { "type": "string", "maxLength": 128 },
-        "updatedAt": { "type": "string", "format": "date-time" }
-      },
-      "required": ["siteName", "tagline", "footerText", "contactEmail", "logoUrl", "logoText", "showViews", "allowSearch", "updatedBy", "updatedAt"]
-    },
-    "BackgroundSettings": {
-      "title": "BackgroundSettings",
-      "description": "Global dynamic background configuration controlled from the admin dashboard.",
-      "type": "object",
-      "properties": {
-        "imageUrl": { "type": "string", "maxLength": 2048 },
-        "enabled": { "type": "boolean" },
-        "opacity": { "type": "integer" },
-        "blur": { "type": "integer" },
-        "brightness": { "type": "integer" },
-        "overlayOpacity": { "type": "integer" },
-        "position": { "type": "string", "enum": ["center", "top", "bottom", "left", "right"] },
-        "size": { "type": "string", "enum": ["cover", "contain"] },
-        "updatedBy": { "type": "string", "maxLength": 128 },
-        "updatedAt": { "type": "string", "format": "date-time" }
-      },
-      "required": ["imageUrl", "enabled", "opacity", "blur", "brightness", "overlayOpacity", "position", "size", "updatedBy", "updatedAt"]
-    },
-    "NoticeSettings": {
-      "title": "NoticeSettings",
-      "description": "Startup notice board popup settings including Telegram link.",
-      "type": "object",
-      "properties": {
-        "enabled": { "type": "boolean" },
-        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
-        "message": { "type": "string", "maxLength": 1500 },
-        "buttonText": { "type": "string", "maxLength": 60 },
-        "telegramUrl": { "type": "string", "maxLength": 1024 },
-        "showEveryVisit": { "type": "boolean" },
-        "updatedBy": { "type": "string", "maxLength": 128 },
-        "updatedAt": { "type": "string", "format": "date-time" }
-      },
-      "required": ["enabled", "title", "message", "buttonText", "telegramUrl", "showEveryVisit", "updatedBy", "updatedAt"]
-    },
-    "VipSettings": {
-      "title": "VipSettings",
-      "description": "Public VIP package pricing, duration, and payment number settings.",
-      "type": "object",
-      "properties": {
-        "enabled": { "type": "boolean" },
-        "packageName": { "type": "string", "maxLength": 80 },
-        "priceBdt": { "type": "integer" },
-        "durationDays": { "type": "integer" },
-        "paymentNumber": { "type": "string", "maxLength": 40 },
-        "paymentMethods": { "type": "string", "maxLength": 120 },
-        "instructions": { "type": "string", "maxLength": 1200 },
-        "updatedBy": { "type": "string", "maxLength": 128 },
-        "updatedAt": { "type": "string", "format": "date-time" }
-      },
-      "required": ["enabled", "packageName", "priceBdt", "durationDays", "paymentNumber", "paymentMethods", "instructions", "updatedBy", "updatedAt"]
-    },
-    "VipRequest": {
-      "title": "VipRequest",
-      "description": "User-submitted VIP payment verification request awaiting admin approval.",
-      "type": "object",
-      "properties": {
-        "id": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "userId": { "type": "string", "maxLength": 128 },
-        "userEmail": { "type": "string", "maxLength": 160 },
-        "userName": { "type": "string", "maxLength": 100 },
-        "senderNumber": { "type": "string", "minLength": 5, "maxLength": 30 },
-        "transactionId": { "type": "string", "minLength": 3, "maxLength": 80 },
-        "amount": { "type": "integer" },
-        "paymentMethod": { "type": "string", "enum": ["bKash", "Nagad", "Rocket", "Other"] },
-        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
-        "adminNote": { "type": "string", "maxLength": 300 },
-        "durationDays": { "type": "integer" },
-        "createdAt": { "type": "string", "format": "date-time" },
-        "updatedAt": { "type": "string", "format": "date-time" }
-      },
-      "required": ["id", "userId", "userEmail", "userName", "senderNumber", "transactionId", "amount", "paymentMethod", "status", "adminNote", "durationDays", "createdAt", "updatedAt"]
-    },
-    "SavedVideo": {
-      "title": "SavedVideo",
-      "description": "User bookmarked video entry organized by category.",
-      "type": "object",
-      "properties": {
-        "videoId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "title": { "type": "string", "maxLength": 140 },
-        "thumbnailUrl": { "type": "string", "maxLength": 2048 },
-        "duration": { "type": "string", "maxLength": 20 },
+        "id": { "type": "string", "maxLength": 100 },
+        "name": { "type": "string", "maxLength": 120 },
+        "logoUrl": { "type": "string", "maxLength": 800 },
+        "description": { "type": "string", "maxLength": 2000 },
         "categoryId": { "type": "string", "maxLength": 80 },
-        "categoryName": { "type": "string", "maxLength": 60 },
-        "savedCategory": { "type": "string", "maxLength": 60 },
-        "savedAt": { "type": "string", "format": "date-time" }
+        "howItWorks": { "type": "string", "maxLength": 3000 },
+        "earningMethods": { "type": "array" },
+        "minimumWithdrawal": { "type": "string", "maxLength": 120 },
+        "minimumWithdrawalUsd": { "type": "number" },
+        "paymentMethods": { "type": "array" },
+        "supportedCountries": { "type": "array" },
+        "ageRequirement": { "type": "string", "maxLength": 100 },
+        "investmentRequired": { "type": "boolean" },
+        "investmentDetails": { "type": "string", "maxLength": 600 },
+        "feesInfo": { "type": "string", "maxLength": 400 },
+        "riskLevel": { "type": "string", "enum": ["low", "medium", "high", "unknown"] },
+        "riskInformation": { "type": "string", "maxLength": 1000 },
+        "paymentProofUrl": { "type": "string", "maxLength": 800 },
+        "paymentProofNote": { "type": "string", "maxLength": 500 },
+        "referralLink": { "type": "string", "maxLength": 1000 },
+        "verificationStatus": { "type": "string", "enum": ["verified", "pending", "unverified", "warning"] },
+        "lastVerifiedDate": { "type": "string", "maxLength": 40 },
+        "featured": { "type": "boolean" },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["videoId", "title", "thumbnailUrl", "duration", "categoryId", "categoryName", "savedCategory", "savedAt"]
+      "required": [
+        "id",
+        "name",
+        "description",
+        "categoryId",
+        "referralLink",
+        "investmentRequired",
+        "verificationStatus",
+        "featured",
+        "published",
+        "createdAt",
+        "updatedAt"
+      ]
     },
-    "WatchHistoryEntry": {
-      "title": "WatchHistoryEntry",
-      "description": "User watch history item for quick resume.",
+    "WatchEarnItem": {
+      "title": "WatchEarnItem",
+      "description": "Admin-managed Watch & Earn content entry.",
       "type": "object",
       "properties": {
-        "videoId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "title": { "type": "string", "maxLength": 140 },
-        "thumbnailUrl": { "type": "string", "maxLength": 2048 },
-        "duration": { "type": "string", "maxLength": 20 },
-        "categoryName": { "type": "string", "maxLength": 60 },
-        "watchedAt": { "type": "string", "format": "date-time" }
+        "id": { "type": "string", "maxLength": 100 },
+        "title": { "type": "string", "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 1200 },
+        "mediaUrl": { "type": "string", "maxLength": 1000 },
+        "thumbnailUrl": { "type": "string", "maxLength": 800 },
+        "rewardPoints": { "type": "number" },
+        "dailyLimit": { "type": "number" },
+        "durationSeconds": { "type": "number" },
+        "rewardedAdApproved": { "type": "boolean" },
+        "requiresManualReview": { "type": "boolean" },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["videoId", "title", "thumbnailUrl", "duration", "categoryName", "watchedAt"]
+      "required": [
+        "id",
+        "title",
+        "mediaUrl",
+        "rewardPoints",
+        "dailyLimit",
+        "rewardedAdApproved",
+        "published",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RewardClaim": {
+      "title": "RewardClaim",
+      "description": "Pending reward claim submitted by a user for admin verification.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "username": { "type": "string", "maxLength": 80 },
+        "itemId": { "type": "string", "maxLength": 100 },
+        "itemTitle": { "type": "string", "maxLength": 160 },
+        "rewardPoints": { "type": "number" },
+        "claimDay": { "type": "string", "maxLength": 12 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "reviewNote": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "userId",
+        "itemId",
+        "itemTitle",
+        "rewardPoints",
+        "claimDay",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserFavorite": {
+      "title": "UserFavorite",
+      "description": "Bookmarked earning website for a specific user.",
+      "type": "object",
+      "properties": {
+        "siteId": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["siteId", "createdAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "Platform announcement or user notification.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 100 },
+        "title": { "type": "string", "maxLength": 140 },
+        "message": { "type": "string", "maxLength": 1200 },
+        "level": { "type": "string", "enum": ["info", "warning", "success"] },
+        "targetUserId": { "type": "string", "maxLength": 128 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "message", "level", "active", "createdAt"]
+    },
+    "UserReport": {
+      "title": "UserReport",
+      "description": "Issue or scam report submitted by a user regarding an earning site.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 100 },
+        "siteId": { "type": "string", "maxLength": 100 },
+        "siteName": { "type": "string", "maxLength": 120 },
+        "reporterId": { "type": "string", "maxLength": 128 },
+        "reporterName": { "type": "string", "maxLength": 80 },
+        "reason": { "type": "string", "enum": ["broken_link", "scam_suspicion", "outdated_info", "payment_issue", "other"] },
+        "details": { "type": "string", "maxLength": 1200 },
+        "status": { "type": "string", "enum": ["open", "reviewed", "resolved"] },
+        "adminNote": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "siteId", "siteName", "reporterId", "reason", "details", "status", "createdAt", "updatedAt"]
+    },
+    "SiteConfig": {
+      "title": "SiteConfig",
+      "description": "Admin-managed platform configuration documents (general, ads, homepage).",
+      "type": "object",
+      "properties": {
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User account profile created with Name + Password or verified admin login.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "username": { "type": "string", "maxLength": 50 },
+        "displayName": { "type": "string", "maxLength": 80 },
+        "email": { "type": "string", "maxLength": 200 },
+        "role": { "type": "string", "enum": ["viewer", "admin"] },
+        "country": { "type": "string", "maxLength": 10 },
+        "currency": { "type": "string", "maxLength": 10 },
+        "language": { "type": "string", "enum": ["en", "bn"] },
+        "rewardPoints": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "suspended"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "username", "displayName", "role", "country", "currency", "language", "rewardPoints", "status", "createdAt", "updatedAt"]
     },
     "AdminRole": {
       "title": "AdminRole",
-      "description": "Explicit administrator authorization record.",
+      "description": "Document marking verified administrator UIDs.",
       "type": "object",
       "properties": {
-        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "email": { "type": "string", "maxLength": 160 },
-        "role": { "type": "string", "enum": ["super_admin", "admin"] },
-        "displayName": { "type": "string", "maxLength": 100 },
-        "createdAt": { "type": "string", "format": "date-time" }
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 200 },
+        "grantedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["uid", "email", "role", "displayName", "createdAt"]
-    },
-    "Profile": {
-      "title": "Profile",
-      "description": "Private user account profile containing role and VIP subscription state.",
-      "type": "object",
-      "properties": {
-        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "email": { "type": "string", "maxLength": 160 },
-        "displayName": { "type": "string", "maxLength": 100 },
-        "photoUrl": { "type": "string", "maxLength": 2048 },
-        "role": { "type": "string", "enum": ["viewer", "admin"] },
-        "vipActive": { "type": "boolean" },
-        "vipExpiresAt": { "type": "string", "maxLength": 64 },
-        "createdAt": { "type": "string", "format": "date-time" },
-        "updatedAt": { "type": "string", "format": "date-time" }
-      },
-      "required": ["uid", "email", "displayName", "photoUrl", "role", "createdAt", "updatedAt"]
+      "required": ["uid", "email"]
     }
   },
   "firestore": {
-    "/videos/{videoId}": { "schema": { "$ref": "#/entities/Video" }, "description": "Published and draft streaming video records." },
-    "/categories/{categoryId}": { "schema": { "$ref": "#/entities/Category" }, "description": "Video categories." },
-    "/website_settings/general": { "schema": { "$ref": "#/entities/GeneralSettings" }, "description": "General branding and display settings." },
-    "/website_settings/background": { "schema": { "$ref": "#/entities/BackgroundSettings" }, "description": "Dynamic background settings." },
-    "/website_settings/notice": { "schema": { "$ref": "#/entities/NoticeSettings" }, "description": "Startup notice board settings." },
-    "/website_settings/vip": { "schema": { "$ref": "#/entities/VipSettings" }, "description": "VIP pricing and payment number settings." },
-    "/vip_requests/{requestId}": { "schema": { "$ref": "#/entities/VipRequest" }, "description": "User VIP payment requests." },
-    "/saved_videos/{uid}/items/{videoId}": { "schema": { "$ref": "#/entities/SavedVideo" }, "description": "Owner-scoped saved videos." },
-    "/watch_history/{uid}/items/{videoId}": { "schema": { "$ref": "#/entities/WatchHistoryEntry" }, "description": "Owner-scoped watch history." },
-    "/admin_roles/{uid}": { "schema": { "$ref": "#/entities/AdminRole" }, "description": "Authorized admin roles." },
-    "/profiles/{uid}": { "schema": { "$ref": "#/entities/Profile" }, "description": "Private user profiles and VIP state." }
+    "/site_categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/SiteCategory" },
+      "description": "Public directory categories (9 default categories + admin additions)."
+    },
+    "/earning_sites/{siteId}": {
+      "schema": { "$ref": "#/entities/EarningSite" },
+      "description": "Worldwide earning website directory entries."
+    },
+    "/watch_earn_items/{itemId}": {
+      "schema": { "$ref": "#/entities/WatchEarnItem" },
+      "description": "Watch & Earn items controlled by admin."
+    },
+    "/reward_claims/{claimId}": {
+      "schema": { "$ref": "#/entities/RewardClaim" },
+      "description": "User-submitted Watch & Earn claims requiring admin approval."
+    },
+    "/user_favorites/{uid}/items/{siteId}": {
+      "schema": { "$ref": "#/entities/UserFavorite" },
+      "description": "Per-user saved earning websites."
+    },
+    "/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/NotificationItem" },
+      "description": "Global or user-specific notifications."
+    },
+    "/user_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/UserReport" },
+      "description": "User reports about earning platforms."
+    },
+    "/site_config/{configId}": {
+      "schema": { "$ref": "#/entities/SiteConfig" },
+      "description": "Homepage, general branding, and ad-readiness settings."
+    },
+    "/profiles/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles with preferences and admin-verified reward balance."
+    },
+    "/admin_roles/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Verified administrator UID registry."
+    }
   }
 }

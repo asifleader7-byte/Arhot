@@ -1,43 +1,42 @@
 import React from 'react';
-import { RefreshCw } from 'lucide-react';
 
 interface State {
   hasError: boolean;
   message: string;
 }
 
-export class ErrorBoundary extends React.Component<{ children: React.ReactNode }, State> {
-  state: State = { hasError: false, message: '' };
-
-  static getDerivedStateFromError(error: Error): State {
-    return {
-      hasError: true,
-      message: error?.message || 'An unexpected error occurred.',
-    };
+export class ErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  State
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false, message: '' };
   }
 
-  componentDidCatch(error: Error) {
-    console.error('Application boundary caught:', error);
+  static getDerivedStateFromError(error: Error): State {
+    return { hasError: true, message: error.message || 'Unexpected error.' };
+  }
+
+  componentDidCatch(error: Error): void {
+    console.error('ARHOT ErrorBoundary:', error);
   }
 
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-[#050507] text-[#F4F4F8] flex items-center justify-center p-6">
-          <div className="max-w-md w-full glass-panel rounded-2xl p-8 text-center six-neon-border">
-            <h1 className="font-display text-2xl font-bold six-neon-text mb-3">
+        <div className="flex min-h-screen items-center justify-center p-6">
+          <div className="glass-surface-strong max-w-md rounded-3xl p-7 text-center">
+            <h1 className="font-display text-2xl font-extrabold text-[#2D0A31]">
               Something went wrong
             </h1>
-            <p className="text-sm text-zinc-300 leading-relaxed mb-6">
-              We hit a snag while loading this view. Refresh the page to continue streaming.
-            </p>
+            <p className="mt-2 text-sm text-[#5C2563]">{this.state.message}</p>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="inline-flex items-center justify-center gap-2 neon-btn px-6 py-3 rounded-xl text-sm whitespace-nowrap cursor-pointer"
+              className="btn-neon-primary mt-5 rounded-xl px-5 py-2.5 text-sm font-bold"
             >
-              <RefreshCw className="w-4 h-4" />
-              Reload Page
+              Reload ARHOT
             </button>
           </div>
         </div>
