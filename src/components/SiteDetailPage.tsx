@@ -63,6 +63,14 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
   useEffect(() => {
     setProofFailed(false);
   }, [safeProof]);
+
+  useEffect(() => {
+    setLogoFailed(false);
+  }, [safeLogo]);
+
+  useEffect(() => {
+    setProofFailed(false);
+  }, [safeProof]);
   const ver = getVerificationMeta(site.verificationStatus, lang);
   const VerIcon = ver.icon;
   const catLabel = lang === 'bn' && category?.nameBn ? category.nameBn : category?.name || site.categoryId;
