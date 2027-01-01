@@ -71,7 +71,13 @@ export const AdInterstitialModal: React.FC<AdInterstitialModalProps> = ({
 
         <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#7C3AED]">
           <ShieldCheck className="h-4 w-4 text-[#FF7A18]" />
-          <span>{hasRealAd ? adsConfig.adUnitLabel || t(lang, 'adTitle') : siteName}</span>
+          <span>
+            {hasRealAd
+              ? lang === 'bn'
+                ? adsConfig.adUnitLabelBn || adsConfig.adUnitLabel || t(lang, 'adTitle')
+                : adsConfig.adUnitLabel || t(lang, 'adTitle')
+              : siteName}
+          </span>
         </div>
 
         <h3
@@ -84,13 +90,15 @@ export const AdInterstitialModal: React.FC<AdInterstitialModalProps> = ({
         {hasRealAd ? (
           <div className="mt-4 rounded-2xl border border-[#7C3AED]/20 bg-white/85 p-5 text-center">
             <p className="text-xs font-semibold uppercase tracking-wide text-[#65316B]">
-              {adsConfig.providerName || 'Sponsored Slot'}
+              {adsConfig.providerName || (lang === 'bn' ? 'স্পনসর্ড বিজ্ঞাপন' : 'Sponsored Slot')}
             </p>
             <p className="mt-2 text-sm text-[#4A1C50]">
-              {t(lang, 'adNotice')}
+              {lang === 'bn'
+                ? 'বিজ্ঞাপনে ক্লিক করা বাধ্যতামূলক নয় এবং এর জন্য কোনো পয়েন্ট দেওয়া হয় না। সময় শেষ হলে নিরাপদে এগিয়ে যান।'
+                : 'No click required and no reward points are given for viewing ads. Continue safely when the timer ends.'}
             </p>
             <div className="mt-4 font-mono text-3xl font-bold tabular-nums arhot-gradient-text">
-              {secondsLeft > 0 ? `${secondsLeft}s` : 'Ready'}
+              {secondsLeft > 0 ? `${secondsLeft}s` : lang === 'bn' ? 'প্রস্তুত' : 'Ready'}
             </div>
           </div>
         ) : (

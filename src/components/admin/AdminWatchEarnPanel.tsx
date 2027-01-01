@@ -1,24 +1,30 @@
 import React, { useState } from 'react';
 import { CheckCircle2, Plus, Trash2, XCircle } from 'lucide-react';
-import type { RewardClaim, WatchEarnItem } from '../../types';
+import type { Language, RewardClaim, WatchEarnItem } from '../../types';
+import { toAdminError } from '../../lib/adminErrors';
 import {
   deleteWatchEarnItem,
   reviewRewardClaim,
   saveWatchEarnItem,
 } from '../../lib/dataService';
 import { formatDate } from '../../lib/currency';
-import { isSafeHttpUrl } from '../../lib/validation';
+import { tr } from '../../lib/i18n';
+import { watchItemSchema } from '../../lib/validation';
 
 interface AdminWatchEarnPanelProps {
+  lang: Language;
   items: WatchEarnItem[];
   claims: RewardClaim[];
   onRefresh: () => void;
+  onNotify: (message: string, type?: 'success' | 'error') => void;
 }
 
 export const AdminWatchEarnPanel: React.FC<AdminWatchEarnPanelProps> = ({
+  lang,
   items,
   claims,
   onRefresh,
+  onNotify,
 }) => {
   const [title, setTitle] = useState('');
   const [mediaUrl, setMediaUrl] = useState('');
@@ -26,56 +32,77 @@ export const AdminWatchEarnPanel: React.FC<AdminWatchEarnPanelProps> = ({
   const [description, setDescription] = useState('');
   const [rewardPoints, setRewardPoints] = useState('10');
   const [dailyLimit, setDailyLimit] = useState('1');
-  const [rewardedAdApproved, setRewardedAdApproved] = useState(true);
+  const [rewardedAdApproved, setRewardedAdApproved] = useState(false);
   const [published, setPublished] = useState(true);
-  const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     setErr('');
-    setMsg('');
-    if (!isSafeHttpUrl(mediaUrl)) {
-      setErr('Media URL must start with https:// or http://');
+    const parsed = watchItemSchema.safeParse({
+      title,
+      description,
+      mediaUrl,
+      thumbnailUrl,
+      rewardPoints: Number(rewardPoints) || 0,
+      dailyLimit: Math.round(Number(dailyLimit) || 1),
+      rewardedAdApproved,
+      published,
+    });
+    if (!parsed.success) {
+      setErr(toAdminError(parsed.error.issues[0]?.message || 'Invalid input.', lang));
       return;
     }
     try {
       await saveWatchEarnItem({
-        title,
-        description,
-        mediaUrl,
-        thumbnailUrl,
-        rewardPoints: Number(rewardPoints) || 0,
-        dailyLimit: Number(dailyLimit) || 1,
-        rewardedAdApproved,
-        published,
+        title: parsed.data.title,
+        description: parsed.data.description || '',
+        mediaUrl: parsed.data.mediaUrl,
+        thumbnailUrl: parsed.data.thumbnailUrl || '',
+        rewardPoints: parsed.data.rewardPoints,
+        dailyLimit: parsed.data.dailyLimit,
+        rewardedAdApproved: parsed.data.rewardedAdApproved,
+        published: parsed.data.published,
       });
       setTitle('');
       setMediaUrl('');
       setThumbnailUrl('');
       setDescription('');
-      setMsg('Watch & Earn item saved.');
+      onNotify(
+        tr(lang, 'Success! Watch & Earn item added.', 'সাকসেসফুল! Watch & Earn আইটেম যুক্ত হয়েছে।'),
+        'success'
+      );
       onRefresh();
     } catch (error) {
-      setErr(error instanceof Error ? error.message : 'Failed to add item.');
+      const msg = toAdminError(error, lang);
+      setErr(msg);
+      onNotify(msg, 'error');
     }
   };
 
   const handleDecision = async (claimId: string, decision: 'approved' | 'rejected') => {
     setBusyId(claimId);
     setErr('');
-    setMsg('');
     try {
       await reviewRewardClaim(
         claimId,
         decision,
-        decision === 'approved' ? 'Approved by admin review.' : 'Rejected by admin review.'
+        decision === 'approved'
+          ? tr(lang, 'Approved by admin review.', 'অ্যাডমিন যাচাই করে অনুমোদন করেছেন।')
+          : tr(lang, 'Rejected by admin review.', 'অ্যাডমিন রিভিউতে বাতিল হয়েছে।')
       );
-      setMsg(`Claim ${decision}.`);
+      onNotify(
+        decision === 'approved'
+          ? tr(lang, 'Success! Claim approved.', 'সাকসেসফুল! ক্লেইম অনুমোদন করা হয়েছে।')
+          : tr(lang, 'Success! Claim rejected.', 'সাকসেসফুল! ক্লেইম বাতিল করা হয়েছে।'),
+        'success'
+      );
       onRefresh();
     } catch (error) {
-      setErr(error instanceof Error ? error.message : 'Review failed.');
+      const msg = toAdminError(error, lang);
+      setErr(msg);
+      onNotify(msg, 'error');
     } finally {
       setBusyId(null);
     }
@@ -84,16 +111,11 @@ export const AdminWatchEarnPanel: React.FC<AdminWatchEarnPanelProps> = ({
   return (
     <div className="space-y-6">
       <h2 className="font-display text-2xl font-extrabold text-[#2D0A31]">
-        Watch & Earn Manager
+        {tr(lang, 'Watch & Earn Manager', 'ওয়াচ ও আর্ন ম্যানেজার')}
       </h2>
 
-      {msg && (
-        <div className="rounded-xl bg-emerald-50 px-4 py-2.5 text-xs font-bold text-emerald-800">
-          {msg}
-        </div>
-      )}
       {err && (
-        <div className="rounded-xl bg-rose-50 px-4 py-2.5 text-xs font-bold text-rose-800">
+        <div className="rounded-xl bg-rose-50 px-4 py-3 text-xs font-bold text-rose-800">
           {err}
         </div>
       )}
@@ -101,24 +123,28 @@ export const AdminWatchEarnPanel: React.FC<AdminWatchEarnPanelProps> = ({
       {/* Pending Claims Review */}
       <section className="glass-surface rounded-2xl p-5">
         <h3 className="font-display text-lg font-bold text-[#2D0A31]">
-          Reward Claims Queue ({claims.filter((c) => c.status === 'pending').length} pending)
+          {tr(
+            lang,
+            `Reward Claims (${claims.filter((c) => c.status === 'pending').length} pending)`,
+            `রিওয়ার্ড ক্লেইম তালিকা (${claims.filter((c) => c.status === 'pending').length} পেন্ডিং)`
+          )}
         </h3>
         <div className="mt-3 overflow-x-auto">
           <table className="w-full min-w-[600px] text-left text-sm">
             <thead>
               <tr className="border-b border-[#7C3AED]/15 text-xs uppercase text-[#65316B]">
-                <th className="py-2 pr-3">User</th>
-                <th className="py-2 pr-3">Item</th>
-                <th className="py-2 pr-3 text-right">Points</th>
-                <th className="py-2 pr-3">Date</th>
-                <th className="py-2">Action</th>
+                <th className="py-2 pr-3">{tr(lang, 'User', 'ইউজার')}</th>
+                <th className="py-2 pr-3">{tr(lang, 'Item', 'আইটেম')}</th>
+                <th className="py-2 pr-3 text-right">{tr(lang, 'Points', 'পয়েন্ট')}</th>
+                <th className="py-2 pr-3">{tr(lang, 'Date', 'তারিখ')}</th>
+                <th className="py-2">{tr(lang, 'Action', 'অ্যাকশন')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#7C3AED]/10">
               {claims.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="py-6 text-center text-xs text-[#65316B]">
-                    No reward claims submitted yet.
+                    {tr(lang, 'No reward claims submitted yet.', 'এখনো কোনো রিওয়ার্ড ক্লেইম জমা হয়নি।')}
                   </td>
                 </tr>
               ) : (
@@ -132,7 +158,7 @@ export const AdminWatchEarnPanel: React.FC<AdminWatchEarnPanelProps> = ({
                       +{claim.rewardPoints}
                     </td>
                     <td className="py-2.5 pr-3 font-mono text-xs text-[#65316B]">
-                      {formatDate(claim.createdAtMs || claim.claimDay)}
+                      {formatDate(claim.createdAtMs || claim.claimDay, lang)}
                     </td>
                     <td className="py-2.5 whitespace-nowrap">
                       {claim.status === 'pending' ? (
@@ -143,7 +169,7 @@ export const AdminWatchEarnPanel: React.FC<AdminWatchEarnPanelProps> = ({
                             onClick={() => void handleDecision(claim.id, 'approved')}
                             className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
                           >
-                            <CheckCircle2 className="h-3.5 w-3.5" /> Approve
+                            <CheckCircle2 className="h-3.5 w-3.5" /> {tr(lang, 'Approve', 'অনুমোদন')}
                           </button>
                           <button
                             type="button"
@@ -151,12 +177,14 @@ export const AdminWatchEarnPanel: React.FC<AdminWatchEarnPanelProps> = ({
                             onClick={() => void handleDecision(claim.id, 'rejected')}
                             className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-50"
                           >
-                            <XCircle className="h-3.5 w-3.5" /> Reject
+                            <XCircle className="h-3.5 w-3.5" /> {tr(lang, 'Reject', 'বাতিল')}
                           </button>
                         </div>
                       ) : (
                         <span className="text-xs font-bold capitalize text-[#65316B]">
-                          {claim.status}
+                          {claim.status === 'approved'
+                            ? tr(lang, 'Approved', 'অনুমোদিত')
+                            : tr(lang, 'Rejected', 'বাতিল')}
                         </span>
                       )}
                     </td>
@@ -171,11 +199,11 @@ export const AdminWatchEarnPanel: React.FC<AdminWatchEarnPanelProps> = ({
       {/* Create Item */}
       <form onSubmit={handleAdd} className="glass-surface grid grid-cols-1 gap-4 rounded-2xl p-5 sm:grid-cols-2">
         <h3 className="sm:col-span-2 font-display text-lg font-bold text-[#2D0A31]">
-          Add Watch & Earn Content
+          {tr(lang, 'Add Watch & Earn Item', 'নতুন Watch & Earn আইটেম যোগ করুন')}
         </h3>
         <input
           className="input-glass"
-          placeholder="Title *"
+          placeholder={tr(lang, 'Title *', 'শিরোনাম *')}
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           required
@@ -183,14 +211,14 @@ export const AdminWatchEarnPanel: React.FC<AdminWatchEarnPanelProps> = ({
         <input
           type="url"
           className="input-glass font-mono text-xs"
-          placeholder="Media URL (https://...) *"
+          placeholder={tr(lang, 'Media URL (https://...) *', 'মিডিয়া লিংক (https://...) *')}
           value={mediaUrl}
           onChange={(e) => setMediaUrl(e.target.value)}
           required
         />
         <input
           className="input-glass text-xs"
-          placeholder="Thumbnail URL (optional)"
+          placeholder={tr(lang, 'Thumbnail URL (optional)', 'থাম্বনেইল লিংক (ঐচ্ছিক)')}
           value={thumbnailUrl}
           onChange={(e) => setThumbnailUrl(e.target.value)}
         />
@@ -200,7 +228,7 @@ export const AdminWatchEarnPanel: React.FC<AdminWatchEarnPanelProps> = ({
             min="0"
             max="10000"
             className="input-glass font-mono"
-            placeholder="Points"
+            placeholder={tr(lang, 'Points', 'পয়েন্ট')}
             value={rewardPoints}
             onChange={(e) => setRewardPoints(e.target.value)}
           />
@@ -209,7 +237,7 @@ export const AdminWatchEarnPanel: React.FC<AdminWatchEarnPanelProps> = ({
             min="1"
             max="100"
             className="input-glass font-mono"
-            placeholder="Daily limit"
+            placeholder={tr(lang, 'Daily Limit', 'দৈনিক সীমা')}
             value={dailyLimit}
             onChange={(e) => setDailyLimit(e.target.value)}
           />
@@ -217,19 +245,19 @@ export const AdminWatchEarnPanel: React.FC<AdminWatchEarnPanelProps> = ({
         <textarea
           className="input-glass sm:col-span-2"
           rows={2}
-          placeholder="Short description / task instructions"
+          placeholder={tr(lang, 'Short instructions', 'সংক্ষিপ্ত নির্দেশনা')}
           value={description}
           onChange={(e) => setDescription(e.target.value)}
         />
         <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex gap-4 text-xs font-bold text-[#4A1252]">
+          <div className="flex flex-wrap gap-4 text-xs font-bold text-[#4A1252]">
             <label className="inline-flex items-center gap-1.5">
               <input
                 type="checkbox"
                 checked={rewardedAdApproved}
                 onChange={(e) => setRewardedAdApproved(e.target.checked)}
               />
-              Rewarded Ad Approved
+              {tr(lang, 'Rewarded claim enabled', 'রিওয়ার্ডেড ক্লেইম অনুমোদিত')}
             </label>
             <label className="inline-flex items-center gap-1.5">
               <input
@@ -237,14 +265,14 @@ export const AdminWatchEarnPanel: React.FC<AdminWatchEarnPanelProps> = ({
                 checked={published}
                 onChange={(e) => setPublished(e.target.checked)}
               />
-              Published
+              {tr(lang, 'Published', 'পাবলিশ করুন')}
             </label>
           </div>
           <button
             type="submit"
             className="btn-neon-primary inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold"
           >
-            <Plus className="h-4 w-4" /> Add Item
+            <Plus className="h-4 w-4" /> {tr(lang, 'Add Item', 'যুক্ত করুন')}
           </button>
         </div>
       </form>
@@ -256,16 +284,26 @@ export const AdminWatchEarnPanel: React.FC<AdminWatchEarnPanelProps> = ({
             <div>
               <h4 className="font-bold text-[#2D0A31]">{item.title}</h4>
               <p className="mt-1 font-mono text-xs text-[#65316B]">
-                +{item.rewardPoints} pts · {item.dailyLimit}/day · {item.published ? 'Live' : 'Draft'}
+                +{item.rewardPoints} {tr(lang, 'pts', 'পয়েন্ট')} · {item.dailyLimit}/{tr(lang, 'day', 'দিন')} ·{' '}
+                {item.published ? tr(lang, 'Live', 'লাইভ') : tr(lang, 'Draft', 'ড্রাফট')}
               </p>
             </div>
             <button
               type="button"
               onClick={async () => {
-                await deleteWatchEarnItem(item.id);
-                onRefresh();
+                try {
+                  await deleteWatchEarnItem(item.id);
+                  onNotify(
+                    tr(lang, 'Success! Item deleted.', 'সাকসেসফুল! আইটেম মুছে ফেলা হয়েছে।'),
+                    'success'
+                  );
+                  onRefresh();
+                } catch (error) {
+                  onNotify(toAdminError(error, lang), 'error');
+                }
               }}
               className="rounded-lg bg-white/80 p-2 text-rose-600 hover:bg-rose-50"
+              aria-label={tr(lang, 'Delete item', 'আইটেম মুছুন')}
             >
               <Trash2 className="h-4 w-4" />
             </button>

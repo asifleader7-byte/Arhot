@@ -68,12 +68,12 @@ function getStorageErrorHint(err: unknown): string {
     code === 'storage/project-not-found' ||
     /not found|404/i.test(msg)
   ) {
-    return 'Firebase Storage এখনো চালু করা হয়নি। Firebase Console → Build → Storage → Get started চালু করে Rules পাবলিশ করুন।';
+    return 'Firebase Storage এখনো চালু করা হয়নি। Firebase Console → Build → Storage চালু করে Rules পাবলিশ করুন, অথবা আপাতত ছবির সরাসরি HTTPS লিংক ব্যবহার করুন।';
   }
   if (code === 'storage/unauthorized' || code === 'storage/unauthenticated') {
-    return 'Firebase Storage-এর অনুমতি (Rules) নেই। Storage → Rules-এ অ্যাডমিন আপলোড অনুমতি দিয়ে পাবলিশ করুন।';
+    return 'Firebase Storage-এ ছবি আপলোডের অনুমতি নেই। Storage → Rules আপডেট করুন অথবা সরাসরি HTTPS ছবির লিংক বসান।';
   }
-  return '';
+  return 'ছবি আপলোড করা যায়নি। Firebase Storage চালু আছে কিনা দেখুন অথবা সরাসরি HTTPS ছবির লিংক দিন।';
 }
 
 async function uploadToFirebaseStorage(
@@ -96,7 +96,7 @@ async function uploadToFirebaseStorage(
         : window.setTimeout(() => {
             task.cancel();
             reject(new Error('Image upload timed out'));
-          }, 20000);
+          }, 12000);
 
     task.on(
       'state_changed',
@@ -129,7 +129,7 @@ async function uploadToServerFallback(
 ): Promise<string> {
   const user = auth.currentUser;
   if (!user) {
-    throw new Error('ফাইল আপলোড করার আগে অ্যাডমিন অ্যাকাউন্ট দিয়ে লগইন করুন।');
+    throw new Error('ছবি আপলোড করার আগে ভেরিফায়েড অ্যাডমিন অ্যাকাউন্ট দিয়ে লগইন করুন।');
   }
   const token = await user.getIdToken();
 
@@ -140,6 +140,7 @@ async function uploadToServerFallback(
     const xhr = new XMLHttpRequest();
     xhr.open('POST', '/api/upload');
     xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    xhr.timeout = 12000;
 
     xhr.upload.onprogress = (evt) => {
       if (evt.lengthComputable && evt.total > 0) {
@@ -160,40 +161,23 @@ async function uploadToServerFallback(
             resolve(data.url);
             return;
           }
-          reject(new Error(data.error || storageHint || `আপলোড ব্যর্থ হয়েছে (${xhr.status})`));
+          reject(new Error(data.error || storageHint));
           return;
         } catch {
-          // Fall through to helpful error below
+          // Fall through
         }
       }
 
       if (xhr.status === 413) {
-        reject(
-          new Error(
-            'ফাইলটি অনেক বড়। বড় ভিডিওর জন্য Firebase Storage বা Bunny/Cloudflare CDN ব্যবহার করুন।'
-          )
-        );
+        reject(new Error('ছবির ফাইলটি অনেক বড়। ছোট ছবি দিন অথবা সরাসরি HTTPS লিংক ব্যবহার করুন।'));
         return;
       }
 
-      if (storageHint) {
-        reject(new Error(storageHint));
-        return;
-      }
-
-      reject(
-        new Error(
-          `আপলোড সার্ভারে সংযোগ পাওয়া যায়নি (HTTP ${xhr.status || 0})। Firebase Console → Build → Storage চালু করে আবার চেষ্টা করুন, অথবা সরাসরি HTTPS লিঙ্ক ব্যবহার করুন।`
-        )
-      );
+      reject(new Error(storageHint));
     };
 
-    xhr.onerror = () =>
-      reject(
-        new Error(
-          storageHint || 'নেটওয়ার্ক সমস্যার কারণে ফাইল আপলোড করা যায়নি। আবার চেষ্টা করুন।'
-        )
-      );
+    xhr.ontimeout = () => reject(new Error(storageHint));
+    xhr.onerror = () => reject(new Error(storageHint));
     xhr.send(formData);
   });
 }

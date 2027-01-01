@@ -23,7 +23,7 @@ import type {
 } from '../types';
 import { COUNTRIES, CURRENCIES, formatDate, formatNumber } from '../lib/currency';
 import { logoutCurrentUser, updateMyPreferences } from '../lib/dataService';
-import { t } from '../lib/i18n';
+import { t, tr } from '../lib/i18n';
 import { SiteCard } from './SiteCard';
 
 export type DashboardTab = 'overview' | 'favorites' | 'rewards' | 'notifications' | 'settings';
@@ -294,10 +294,10 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 <table className="w-full min-w-[500px] text-left text-sm">
                   <thead>
                     <tr className="border-b border-[#7C3AED]/15 text-xs uppercase text-[#65316B]">
-                      <th className="py-2 pr-4">Item</th>
-                      <th className="py-2 pr-4">Date</th>
-                      <th className="py-2 pr-4 text-right">Points</th>
-                      <th className="py-2">Status</th>
+                      <th className="py-2 pr-4">{tr(lang, 'Item', 'আইটেম')}</th>
+                      <th className="py-2 pr-4">{tr(lang, 'Date', 'তারিখ')}</th>
+                      <th className="py-2 pr-4 text-right">{tr(lang, 'Points', 'পয়েন্ট')}</th>
+                      <th className="py-2">{tr(lang, 'Status', 'অবস্থা')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#7C3AED]/10">
@@ -327,7 +327,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                             ) : (
                               <Clock className="h-3.5 w-3.5" />
                             )}
-                            {c.status}
+                            {c.status === 'approved'
+                              ? tr(lang, 'Approved', 'অনুমোদিত')
+                              : c.status === 'rejected'
+                                ? tr(lang, 'Rejected', 'বাতিল')
+                                : tr(lang, 'Pending', 'অপেক্ষমাণ')}
                           </span>
                         </td>
                       </tr>

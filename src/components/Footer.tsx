@@ -38,7 +38,7 @@ export const Footer: React.FC<FooterProps> = ({ general, lang, onNavigate }) => 
 
           <div className="md:col-span-3">
             <h4 className="text-xs font-bold uppercase tracking-wider text-[#2D0A31]">
-              Explore
+              {lang === 'bn' ? 'নেভিগেশন' : 'Explore'}
             </h4>
             <ul className="mt-3 space-y-2 text-sm text-[#5C2563]">
               <li>
@@ -62,7 +62,7 @@ export const Footer: React.FC<FooterProps> = ({ general, lang, onNavigate }) => 
           <div className="md:col-span-4">
             <h4 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#2D0A31]">
               <Globe className="h-3.5 w-3.5 text-[#FF7A18]" />
-              Transparency & Risk Notice
+              {lang === 'bn' ? 'স্বচ্ছতা ও ঝুঁকি সতর্কবার্তা' : 'Transparency & Risk Notice'}
             </h4>
             <p className="mt-3 text-xs leading-relaxed text-[#5C2563]">
               {disclaimer}
@@ -72,7 +72,7 @@ export const Footer: React.FC<FooterProps> = ({ general, lang, onNavigate }) => 
 
         <div className="mt-8 border-t border-[#7C3AED]/12 pt-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#65316B]">
           <span>© {year} {general.brandName || 'ARHOT'}. {t(lang, 'footerRights')}</span>
-          <span>EN / বাংলা · Worldwide</span>
+          <span>{lang === 'bn' ? 'বাংলা / EN · বিশ্বব্যাপী' : 'EN / বাংলা · Worldwide'}</span>
         </div>
       </div>
     </footer>

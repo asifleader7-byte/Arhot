@@ -13,7 +13,7 @@ import type { AdsConfig, Language, RewardClaim, UserProfile, WatchEarnItem } fro
 import { canRequestRewardedWatch } from '../lib/adManager';
 import { formatDate, formatNumber, getTodayUtcKey } from '../lib/currency';
 import { submitRewardClaim } from '../lib/dataService';
-import { t } from '../lib/i18n';
+import { t, tr } from '../lib/i18n';
 import { isSafeHttpUrl, normalizeSafeUrl } from '../lib/validation';
 
 interface WatchEarnPageProps {
@@ -123,7 +123,7 @@ export const WatchEarnPage: React.FC<WatchEarnPageProps> = ({
         <div className="relative z-10 max-w-2xl p-6 sm:p-10">
           <p className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-[0.16em] text-[#7C3AED]">
             <Sparkles className="h-3.5 w-3.5 text-[#FF7A18]" />
-            <span>Anti-Fraud Protected</span>
+            <span>{tr(lang, 'Anti-Fraud Protected', 'অ্যান্টি-ফ্রড সুরক্ষিত')}</span>
           </p>
           <h1 className="mt-2 font-display text-3xl font-extrabold text-[#2D0A31] sm:text-4xl">
             {t(lang, 'watchEarnTitle')}
@@ -291,10 +291,10 @@ export const WatchEarnPage: React.FC<WatchEarnPageProps> = ({
               <table className="w-full min-w-[540px] text-left text-sm">
                 <thead>
                   <tr className="border-b border-[#7C3AED]/15 text-xs uppercase text-[#65316B]">
-                    <th className="py-2.5 pr-4">Item</th>
-                    <th className="py-2.5 pr-4">Date</th>
-                    <th className="py-2.5 pr-4 text-right">Points</th>
-                    <th className="py-2.5">Status</th>
+                    <th className="py-2.5 pr-4">{tr(lang, 'Item', 'আইটেম')}</th>
+                    <th className="py-2.5 pr-4">{tr(lang, 'Date', 'তারিখ')}</th>
+                    <th className="py-2.5 pr-4 text-right">{tr(lang, 'Points', 'পয়েন্ট')}</th>
+                    <th className="py-2.5">{tr(lang, 'Status', 'অবস্থা')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#7C3AED]/10">
@@ -324,7 +324,11 @@ export const WatchEarnPage: React.FC<WatchEarnPageProps> = ({
                           ) : (
                             <Clock className="h-3.5 w-3.5" />
                           )}
-                          {claim.status}
+                          {claim.status === 'approved'
+                            ? tr(lang, 'Approved', 'অনুমোদিত')
+                            : claim.status === 'rejected'
+                              ? tr(lang, 'Rejected', 'বাতিল')
+                              : tr(lang, 'Pending', 'অপেক্ষমাণ')}
                         </span>
                       </td>
                     </tr>

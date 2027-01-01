@@ -206,3 +206,7 @@ export const STRINGS: Record<Language, Record<string, string>> = {
 export function t(lang: Language, key: string): string {
   return STRINGS[lang]?.[key] || STRINGS.en[key] || key;
 }
+
+export function tr(lang: Language, en: string, bn: string): string {
+  return lang === 'bn' ? bn : en;
+}

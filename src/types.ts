@@ -121,6 +121,20 @@ export interface UserProfile {
   updatedAtMs?: number;
 }
 
+export interface SocialGateConfig {
+  enabled: boolean;
+  youtubeUrl: string;
+  youtubeLabel: string;
+  facebookUrl: string;
+  facebookLabel: string;
+  waitSeconds: number;
+  rememberHours: number;
+  titleEn: string;
+  titleBn: string;
+  subtitleEn: string;
+  subtitleBn: string;
+}
+
 export interface GeneralConfig {
   brandName: string;
   tagline: string;
@@ -128,16 +142,27 @@ export interface GeneralConfig {
   contactEmail: string;
   disclaimer: string;
   disclaimerBn: string;
+  socialGate?: SocialGateConfig;
   updatedAtMs?: number;
 }
 
 export interface AdsConfig {
   enabled: boolean;
   preRedirectEnabled: boolean;
+  periodicEnabled: boolean;
+  periodicIntervalSeconds: number;
+  periodicMaxPerSession: number;
   displaySeconds: number;
   providerName: string;
   adUnitLabel: string;
+  adUnitLabelBn?: string;
   adSlotCode: string;
+  sponsorTitle?: string;
+  sponsorTitleBn?: string;
+  sponsorDescription?: string;
+  sponsorDescriptionBn?: string;
+  sponsorImageUrl?: string;
+  sponsorTargetUrl?: string;
   rewardedAdsEnabled: boolean;
   updatedAtMs?: number;
 }

@@ -1,5 +1,6 @@
 import {
   createUserWithEmailAndPassword,
+  sendEmailVerification,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
@@ -44,6 +45,8 @@ import {
   DEFAULT_CATEGORIES,
   DEFAULT_GENERAL_CONFIG,
   DEFAULT_HOMEPAGE_CONFIG,
+  DEFAULT_SOCIAL_GATE,
+  STARTER_FREE_SITES,
 } from './defaults';
 import { getTodayUtcKey } from './currency';
 import {
@@ -54,10 +57,80 @@ import {
   handleFirestoreError,
   OperationType,
 } from './firebase';
-import { normalizeUsernameSlug, usernameToAuthEmail } from './validation';
+import {
+  adsConfigSchema,
+  categoryInputSchema,
+  normalizeUsernameSlug,
+  sanitizeDocId,
+  socialGateSchema,
+  usernameToAuthEmail,
+} from './validation';
 
 const CACHE_KEY_SITES = 'arhot_cache_sites_v1';
 const CACHE_KEY_CATS = 'arhot_cache_categories_v1';
+const CACHE_KEY_CONFIGS = 'arhot_cache_configs_v1';
+
+export function readCachedConfigs(): {
+  general: GeneralConfig;
+  ads: AdsConfig;
+  homepage: HomepageConfig;
+} {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY_CONFIGS);
+    if (raw) {
+      const parsed = JSON.parse(raw) as {
+        general?: Partial<GeneralConfig>;
+        ads?: Partial<AdsConfig>;
+        homepage?: Partial<HomepageConfig>;
+      };
+      return {
+        general: {
+          ...DEFAULT_GENERAL_CONFIG,
+          ...(parsed.general || {}),
+          socialGate: {
+            ...DEFAULT_SOCIAL_GATE,
+            ...(parsed.general?.socialGate || {}),
+          },
+        },
+        ads: { ...DEFAULT_ADS_CONFIG, ...(parsed.ads || {}) },
+        homepage: { ...DEFAULT_HOMEPAGE_CONFIG, ...(parsed.homepage || {}) },
+      };
+    }
+  } catch {
+    // ignore
+  }
+  return {
+    general: DEFAULT_GENERAL_CONFIG,
+    ads: DEFAULT_ADS_CONFIG,
+    homepage: DEFAULT_HOMEPAGE_CONFIG,
+  };
+}
+
+export function readCachedSites(): EarningSite[] {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY_SITES);
+    if (raw) {
+      const parsed = JSON.parse(raw) as EarningSite[];
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+  } catch {
+    // ignore
+  }
+  return STARTER_FREE_SITES;
+}
+
+export function readCachedCategories(): SiteCategory[] {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY_CATS);
+    if (raw) {
+      const parsed = JSON.parse(raw) as SiteCategory[];
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+  } catch {
+    // ignore
+  }
+  return DEFAULT_CATEGORIES;
+}
 
 function tsToMs(val: unknown): number | undefined {
   if (val instanceof Timestamp) return val.toMillis();
@@ -165,6 +238,13 @@ export async function signInAdminWithGoogle(): Promise<User> {
 export async function signInAdminWithEmail(email: string, password: string): Promise<User> {
   const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
   return cred.user;
+}
+
+export async function sendAdminVerificationEmail(): Promise<void> {
+  if (!auth.currentUser) {
+    throw new Error('আগে ইমেইল ও পাসওয়ার্ড দিয়ে লগইন করুন।');
+  }
+  await sendEmailVerification(auth.currentUser);
 }
 
 export async function logoutCurrentUser(): Promise<void> {
@@ -340,17 +420,23 @@ export async function listCategories(): Promise<SiteCategory[]> {
 }
 
 export async function saveCategory(cat: SiteCategory): Promise<void> {
-  const id = cat.id.trim() || makeSlugId('cat', cat.name);
+  const id = sanitizeDocId(cat.id.trim() || cat.name, 'cat');
+  const validated = categoryInputSchema.safeParse({
+    id,
+    slug: sanitizeDocId(cat.slug.trim() || id, 'cat'),
+    name: cat.name.trim(),
+    nameBn: (cat.nameBn || '').trim(),
+    description: (cat.description || '').trim(),
+    isInvestmentType: Boolean(cat.isInvestmentType),
+    sortOrder: Number.isFinite(cat.sortOrder) ? Math.min(999, Math.max(0, Math.round(cat.sortOrder))) : 10,
+    iconName: (cat.iconName || 'Compass').trim(),
+  });
+  if (!validated.success) {
+    throw new Error(validated.error.issues[0]?.message || 'Category validation failed.');
+  }
   try {
     await setDoc(doc(db, 'site_categories', id), {
-      id,
-      slug: cat.slug.trim() || id,
-      name: cat.name.trim(),
-      nameBn: (cat.nameBn || '').trim(),
-      description: (cat.description || '').trim(),
-      isInvestmentType: Boolean(cat.isInvestmentType),
-      sortOrder: Number.isFinite(cat.sortOrder) ? cat.sortOrder : 10,
-      iconName: (cat.iconName || 'Compass').trim(),
+      ...validated.data,
       createdAt: serverTimestamp(),
     });
   } catch (err) {
@@ -430,6 +516,9 @@ export async function listEarningSites(includeUnpublished = false): Promise<Earn
           limit(200)
         );
     const snap = await getDocs(q);
+    if (snap.empty) {
+      return STARTER_FREE_SITES;
+    }
     const sites = snap.docs
       .map((dSnap) => mapSiteDoc(dSnap.id, dSnap.data() as Record<string, unknown>))
       .sort((a, b) => (b.updatedAtMs || 0) - (a.updatedAtMs || 0));
@@ -445,21 +534,33 @@ export async function listEarningSites(includeUnpublished = false): Promise<Earn
     if (!includeUnpublished) {
       try {
         const cached = localStorage.getItem(CACHE_KEY_SITES);
-        if (cached) return JSON.parse(cached) as EarningSite[];
+        if (cached) {
+          const parsed = JSON.parse(cached) as EarningSite[];
+          if (parsed.length > 0) return parsed;
+        }
       } catch {
         // Ignore parse errors
       }
     }
-    return [];
+    return STARTER_FREE_SITES;
   }
 }
 
 export async function saveEarningSite(
   site: Omit<EarningSite, 'id' | 'createdAtMs' | 'updatedAtMs'> & { id?: string }
 ): Promise<string> {
-  const isNew = !site.id;
-  const id = site.id || makeSlugId('site', site.name);
+  const id = site.id?.trim() || makeSlugId('site', site.name);
   const ref = doc(db, 'earning_sites', id);
+
+  let existsInDb = false;
+  if (site.id?.trim()) {
+    try {
+      const snap = await getDoc(ref);
+      existsInDb = snap.exists();
+    } catch {
+      existsInDb = false;
+    }
+  }
 
   const common = {
     id,
@@ -492,15 +593,25 @@ export async function saveEarningSite(
   };
 
   try {
-    if (isNew) {
+    if (!existsInDb) {
       await setDoc(ref, { ...common, createdAt: serverTimestamp() });
     } else {
       await updateDoc(ref, common);
     }
   } catch (err) {
-    handleFirestoreError(err, isNew ? OperationType.CREATE : OperationType.UPDATE, `earning_sites/${id}`);
+    handleFirestoreError(err, !existsInDb ? OperationType.CREATE : OperationType.UPDATE, `earning_sites/${id}`);
   }
   return id;
+}
+
+export async function seedStarterFreeSites(): Promise<number> {
+  await seedDefaultCategories();
+  let count = 0;
+  for (const starter of STARTER_FREE_SITES) {
+    await saveEarningSite(starter);
+    count += 1;
+  }
+  return count;
 }
 
 export async function deleteEarningSite(id: string): Promise<void> {
@@ -898,10 +1009,16 @@ export async function fetchSiteConfigs(): Promise<{
       getDoc(doc(db, 'site_config', 'ads')),
       getDoc(doc(db, 'site_config', 'homepage')),
     ]);
-    return {
-      general: genSnap.exists()
-        ? { ...DEFAULT_GENERAL_CONFIG, ...(genSnap.data() as Partial<GeneralConfig>) }
-        : DEFAULT_GENERAL_CONFIG,
+    const rawGen = genSnap.exists() ? (genSnap.data() as Partial<GeneralConfig>) : {};
+    const result = {
+      general: {
+        ...DEFAULT_GENERAL_CONFIG,
+        ...rawGen,
+        socialGate: {
+          ...DEFAULT_SOCIAL_GATE,
+          ...(rawGen.socialGate || {}),
+        },
+      },
       ads: adsSnap.exists()
         ? { ...DEFAULT_ADS_CONFIG, ...(adsSnap.data() as Partial<AdsConfig>) }
         : DEFAULT_ADS_CONFIG,
@@ -909,16 +1026,28 @@ export async function fetchSiteConfigs(): Promise<{
         ? { ...DEFAULT_HOMEPAGE_CONFIG, ...(homeSnap.data() as Partial<HomepageConfig>) }
         : DEFAULT_HOMEPAGE_CONFIG,
     };
+    try {
+      localStorage.setItem(CACHE_KEY_CONFIGS, JSON.stringify(result));
+    } catch {
+      // ignore quota errors
+    }
+    return result;
   } catch {
-    return {
-      general: DEFAULT_GENERAL_CONFIG,
-      ads: DEFAULT_ADS_CONFIG,
-      homepage: DEFAULT_HOMEPAGE_CONFIG,
-    };
+    return readCachedConfigs();
   }
 }
 
 export async function saveGeneralConfig(config: GeneralConfig): Promise<void> {
+  const gateInput = {
+    ...DEFAULT_SOCIAL_GATE,
+    ...(config.socialGate || {}),
+    waitSeconds: Math.min(30, Math.max(3, Math.round(config.socialGate?.waitSeconds ?? DEFAULT_SOCIAL_GATE.waitSeconds))),
+    rememberHours: Math.min(720, Math.max(1, Math.round(config.socialGate?.rememberHours ?? DEFAULT_SOCIAL_GATE.rememberHours))),
+  };
+  const parsedGate = socialGateSchema.safeParse(gateInput);
+  if (!parsedGate.success) {
+    throw new Error(parsedGate.error.issues[0]?.message || 'Social gate URL must start with https:// or http://');
+  }
   try {
     await setDoc(doc(db, 'site_config', 'general'), {
       brandName: config.brandName.trim().slice(0, 40) || 'ARHOT',
@@ -927,6 +1056,7 @@ export async function saveGeneralConfig(config: GeneralConfig): Promise<void> {
       contactEmail: config.contactEmail.trim().slice(0, 140),
       disclaimer: config.disclaimer.trim().slice(0, 800),
       disclaimerBn: config.disclaimerBn.trim().slice(0, 900),
+      socialGate: parsedGate.data,
       updatedAt: serverTimestamp(),
     });
   } catch (err) {
@@ -935,15 +1065,32 @@ export async function saveGeneralConfig(config: GeneralConfig): Promise<void> {
 }
 
 export async function saveAdsConfig(config: AdsConfig): Promise<void> {
+  const normalized = {
+    enabled: Boolean(config.enabled),
+    preRedirectEnabled: Boolean(config.preRedirectEnabled),
+    periodicEnabled: Boolean(config.periodicEnabled),
+    periodicIntervalSeconds: Math.min(1800, Math.max(30, Math.round(config.periodicIntervalSeconds || 120))),
+    periodicMaxPerSession: Math.min(30, Math.max(1, Math.round(config.periodicMaxPerSession || 4))),
+    displaySeconds: Math.min(15, Math.max(2, Math.round(config.displaySeconds || 5))),
+    providerName: (config.providerName || '').trim().slice(0, 80),
+    adUnitLabel: (config.adUnitLabel || '').trim().slice(0, 80) || 'Sponsored message',
+    adUnitLabelBn: (config.adUnitLabelBn || '').trim().slice(0, 100) || 'স্পনসর্ড বিজ্ঞাপন',
+    adSlotCode: (config.adSlotCode || '').trim().slice(0, 240),
+    sponsorTitle: (config.sponsorTitle || '').trim().slice(0, 120),
+    sponsorTitleBn: (config.sponsorTitleBn || '').trim().slice(0, 160),
+    sponsorDescription: (config.sponsorDescription || '').trim().slice(0, 320),
+    sponsorDescriptionBn: (config.sponsorDescriptionBn || '').trim().slice(0, 380),
+    sponsorImageUrl: (config.sponsorImageUrl || '').trim().slice(0, 800),
+    sponsorTargetUrl: (config.sponsorTargetUrl || '').trim().slice(0, 800),
+    rewardedAdsEnabled: Boolean(config.rewardedAdsEnabled),
+  };
+  const parsed = adsConfigSchema.safeParse(normalized);
+  if (!parsed.success) {
+    throw new Error(parsed.error.issues[0]?.message || 'Ad configuration is invalid.');
+  }
   try {
     await setDoc(doc(db, 'site_config', 'ads'), {
-      enabled: Boolean(config.enabled),
-      preRedirectEnabled: Boolean(config.preRedirectEnabled),
-      displaySeconds: Math.min(15, Math.max(2, Math.round(config.displaySeconds || 5))),
-      providerName: config.providerName.trim().slice(0, 80),
-      adUnitLabel: config.adUnitLabel.trim().slice(0, 80) || 'Sponsored message',
-      adSlotCode: config.adSlotCode.trim().slice(0, 240),
-      rewardedAdsEnabled: Boolean(config.rewardedAdsEnabled),
+      ...parsed.data,
       updatedAt: serverTimestamp(),
     });
   } catch (err) {

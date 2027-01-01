@@ -1,9 +1,27 @@
 import type {
   AdsConfig,
+  EarningSite,
   GeneralConfig,
   HomepageConfig,
   SiteCategory,
+  SocialGateConfig,
 } from '../types';
+
+export const DEFAULT_SOCIAL_GATE: SocialGateConfig = {
+  enabled: false,
+  youtubeUrl: '',
+  youtubeLabel: 'Subscribe on YouTube',
+  facebookUrl: '',
+  facebookLabel: 'Follow on Facebook',
+  waitSeconds: 6,
+  rememberHours: 24,
+  titleEn: 'Join ARHOT Before Entering',
+  titleBn: 'প্রবেশের আগে ARHOT-এর সাথে যুক্ত হোন',
+  subtitleEn:
+    'Please subscribe to our YouTube channel and follow our Facebook page for daily updates, then confirm to continue.',
+  subtitleBn:
+    'প্রতিদিনের আপডেটের জন্য আমাদের YouTube চ্যানেল সাবস্ক্রাইব এবং Facebook পেজ ফলো করে প্রবেশ নিশ্চিত করুন।',
+};
 
 export const DEFAULT_CATEGORIES: SiteCategory[] = [
   {
@@ -107,15 +125,26 @@ export const DEFAULT_GENERAL_CONFIG: GeneralConfig = {
     'ARHOT is an informational directory. Earnings vary by country, effort, and eligibility. Never invest money you cannot afford to lose, and always review verification status and risk notices before joining any platform.',
   disclaimerBn:
     'ARHOT একটি তথ্যভিত্তিক ডিরেক্টরি। আয় দেশ, যোগ্যতা ও কাজের ওপর নির্ভর করে। যে টাকা হারানোর ঝুঁকি নিতে পারবেন না তা কখনো বিনিয়োগ করবেন না এবং যেকোনো সাইটে যুক্ত হওয়ার আগে ভেরিফিকেশন ও ঝুঁকি সতর্কবার্তা দেখে নিন।',
+  socialGate: DEFAULT_SOCIAL_GATE,
 };
 
 export const DEFAULT_ADS_CONFIG: AdsConfig = {
   enabled: false,
   preRedirectEnabled: false,
+  periodicEnabled: false,
+  periodicIntervalSeconds: 120,
+  periodicMaxPerSession: 4,
   displaySeconds: 5,
   providerName: '',
   adUnitLabel: 'Sponsored message',
+  adUnitLabelBn: 'স্পনসর্ড বিজ্ঞাপন',
   adSlotCode: '',
+  sponsorTitle: '',
+  sponsorTitleBn: '',
+  sponsorDescription: '',
+  sponsorDescriptionBn: '',
+  sponsorImageUrl: '',
+  sponsorTargetUrl: '',
   rewardedAdsEnabled: false,
 };
 
@@ -134,3 +163,206 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageConfig = {
   noticeTextBn: '',
   showNoticeBanner: false,
 };
+
+export const STARTER_FREE_SITES: EarningSite[] = [
+  {
+    id: 'starter-swagbucks',
+    name: 'Swagbucks',
+    description:
+      'Long-running rewards portal where members earn points (SB) for surveys, web offers, shopping cashback, and daily polls. Free to join; availability of surveys varies by country.',
+    categoryId: 'free-earning',
+    howItWorks:
+      '1. Create a free account.\n2. Complete daily polls, surveys, or partner offers to collect SB points.\n3. Redeem points for PayPal cash or gift cards once eligible.',
+    earningMethods: ['Surveys', 'Cashback', 'Daily Polls', 'Partner Offers'],
+    minimumWithdrawal: '$1–$5 (varies by reward)',
+    minimumWithdrawalUsd: 5,
+    paymentMethods: ['PayPal', 'Gift Cards'],
+    supportedCountries: ['Worldwide', 'US', 'UK', 'CA', 'AU', 'DE', 'IN'],
+    ageRequirement: '13+ (18+ for PayPal)',
+    investmentRequired: false,
+    feesInfo: 'Free to join; no deposit required.',
+    riskLevel: 'low',
+    riskInformation:
+      'Official website link included as a starter entry. Verify country eligibility and add your own referral link from the Admin Panel.',
+    referralLink: 'https://www.swagbucks.com/',
+    verificationStatus: 'pending',
+    lastVerifiedDate: '2027-01-01',
+    featured: true,
+    published: true,
+  },
+  {
+    id: 'starter-freecash',
+    name: 'Freecash',
+    description:
+      'Get-paid-to (GPT) platform focused on mobile game milestones, app testing, and market research offers with low withdrawal thresholds in selected payout options.',
+    categoryId: 'gaming-rewards',
+    howItWorks:
+      '1. Sign up free with email or Google.\n2. Pick approved app or game offers and follow tracking steps carefully.\n3. Withdraw earned balance via PayPal, crypto, or gift cards.',
+    earningMethods: ['App Testing', 'Game Milestones', 'Surveys', 'Offers'],
+    minimumWithdrawal: '$0.50–$5 (by method)',
+    minimumWithdrawalUsd: 5,
+    paymentMethods: ['PayPal', 'Crypto (LTC/BTC/ETH)', 'Gift Cards'],
+    supportedCountries: ['Worldwide'],
+    ageRequirement: '16+',
+    investmentRequired: false,
+    feesInfo: 'Free to start. Some optional in-app offers exist — skip paid ones if you want free only.',
+    riskLevel: 'low',
+    riskInformation:
+      'Starter official link. Never use VPNs or fake details or accounts may be banned. Admin should attach personal referral link before promoting.',
+    referralLink: 'https://freecash.com/',
+    verificationStatus: 'pending',
+    lastVerifiedDate: '2027-01-01',
+    featured: true,
+    published: true,
+  },
+  {
+    id: 'starter-ysense',
+    name: 'ySense',
+    description:
+      'Global online rewards community offering paid market research surveys, micro-tasks, and referral bonuses across many countries including South Asia.',
+    categoryId: 'survey-earn',
+    howItWorks:
+      '1. Register free and complete your profile accurately.\n2. Take matched surveys and eligible partner tasks.\n3. Cash out through PayPal, Payoneer, or Skrill once you hit the minimum.',
+    earningMethods: ['Paid Surveys', 'Micro-Tasks', 'Offers', 'Referrals'],
+    minimumWithdrawal: '$5–$10 (by method)',
+    minimumWithdrawalUsd: 10,
+    paymentMethods: ['PayPal', 'Payoneer', 'Skrill', 'Gift Cards'],
+    supportedCountries: ['Worldwide', 'BD', 'IN', 'PK', 'PH', 'US', 'UK'],
+    ageRequirement: '13+',
+    investmentRequired: false,
+    feesInfo: 'Free to join. Some payout providers charge small transfer fees.',
+    riskLevel: 'low',
+    riskInformation:
+      'Survey volume depends heavily on your country profile. Starter official link ready for admin review and referral link update.',
+    referralLink: 'https://www.ysense.com/',
+    verificationStatus: 'pending',
+    lastVerifiedDate: '2027-01-01',
+    featured: true,
+    published: true,
+  },
+  {
+    id: 'starter-timebucks',
+    name: 'TimeBucks',
+    description:
+      'International micro-task and rewards platform with daily bonuses, surveys, content clicks, and social engagement tasks that pay out weekly.',
+    categoryId: 'task-earn',
+    howItWorks:
+      '1. Sign up free and verify your email.\n2. Complete small daily tasks, surveys, or content checks.\n3. Enable automatic payout once your balance reaches $10.',
+    earningMethods: ['Micro-Tasks', 'Surveys', 'Daily Tasks', 'Referrals'],
+    minimumWithdrawal: '$10',
+    minimumWithdrawalUsd: 10,
+    paymentMethods: ['AirTM', 'Payeer', 'Litecoin', 'Bank Transfer'],
+    supportedCountries: ['Worldwide', 'BD', 'IN', 'PK', 'NG', 'PH'],
+    ageRequirement: '18+',
+    investmentRequired: false,
+    feesInfo: 'Free to join; network or processor fees may apply at payout.',
+    riskLevel: 'low',
+    riskInformation:
+      'Starter entry using official site URL. Small tasks pay modest amounts — avoid expecting full-time income.',
+    referralLink: 'https://timebucks.com/',
+    verificationStatus: 'pending',
+    lastVerifiedDate: '2027-01-01',
+    featured: false,
+    published: true,
+  },
+  {
+    id: 'starter-clickworker',
+    name: 'Clickworker',
+    description:
+      'Crowdsourcing platform offering flexible micro-jobs such as text categorization, web research, proofreading, and AI dataset evaluation.',
+    categoryId: 'task-earn',
+    howItWorks:
+      '1. Register free and finish short qualification assessments.\n2. Access paid micro-jobs and UHRS partner tasks based on skills and region.\n3. Receive scheduled payouts via Payoneer or PayPal.',
+    earningMethods: ['Micro-Jobs', 'Data Labeling', 'Web Research', 'Audio/Text Tasks'],
+    minimumWithdrawal: '€5–€10',
+    minimumWithdrawalUsd: 10,
+    paymentMethods: ['Payoneer', 'PayPal', 'SEPA'],
+    supportedCountries: ['Worldwide', 'BD', 'IN', 'PK', 'US', 'UK', 'DE'],
+    ageRequirement: '18+',
+    investmentRequired: false,
+    feesInfo: 'Free to join; Payoneer withdrawal charges may apply depending on country.',
+    riskLevel: 'low',
+    riskInformation:
+      'Task availability varies after qualification tests. Starter official link ready for admin customization.',
+    referralLink: 'https://www.clickworker.com/',
+    verificationStatus: 'pending',
+    lastVerifiedDate: '2027-01-01',
+    featured: false,
+    published: true,
+  },
+  {
+    id: 'starter-prolific',
+    name: 'Prolific',
+    description:
+      'Academic and research study platform connecting verified participants with universities and organizations for fairly paid surveys and experiments.',
+    categoryId: 'survey-earn',
+    howItWorks:
+      '1. Join the free waitlist for supported countries.\n2. Complete identity checks and your About You profile.\n3. Participate in short research studies and withdraw to PayPal.',
+    earningMethods: ['Academic Surveys', 'Research Studies'],
+    minimumWithdrawal: '£6 (~$7.50)',
+    minimumWithdrawalUsd: 7.5,
+    paymentMethods: ['PayPal'],
+    supportedCountries: ['US', 'UK', 'CA', 'AU', 'DE', 'EU'],
+    ageRequirement: '18+',
+    investmentRequired: false,
+    feesInfo: 'Free for participants.',
+    riskLevel: 'low',
+    riskInformation:
+      'Not available in all countries (waitlist applies). Always check official eligibility before signing up.',
+    referralLink: 'https://www.prolific.com/',
+    verificationStatus: 'pending',
+    lastVerifiedDate: '2027-01-01',
+    featured: false,
+    published: true,
+  },
+  {
+    id: 'starter-upwork',
+    name: 'Upwork',
+    description:
+      'Global freelancing marketplace for skilled remote work including programming, graphic design, writing, marketing, translation, and virtual assistance.',
+    categoryId: 'freelancing',
+    howItWorks:
+      '1. Create a strong portfolio profile showcasing real skills.\n2. Submit proposals to verified client jobs.\n3. Deliver milestones and withdraw earnings via Payoneer, PayPal, or local bank.',
+    earningMethods: ['Client Projects', 'Hourly Contracts', 'Fixed-Price Gigs'],
+    minimumWithdrawal: '$1–$100 (by payout method)',
+    minimumWithdrawalUsd: 5,
+    paymentMethods: ['Payoneer', 'Local Bank', 'PayPal', 'Direct to U.S. Bank'],
+    supportedCountries: ['Worldwide', 'BD', 'IN', 'PK', 'PH', 'US', 'UK'],
+    ageRequirement: '18+',
+    investmentRequired: false,
+    feesInfo: 'Free account creation. Platform service fees apply on completed contracts and optional Connects can be bought.',
+    riskLevel: 'low',
+    riskInformation:
+      'Requires genuine skills and patience to win first clients. Watch out for off-platform scam messages.',
+    referralLink: 'https://www.upwork.com/',
+    verificationStatus: 'pending',
+    lastVerifiedDate: '2027-01-01',
+    featured: true,
+    published: true,
+  },
+  {
+    id: 'starter-fiverr',
+    name: 'Fiverr',
+    description:
+      'Worldwide gig-based freelance marketplace where sellers package digital services like logo design, video editing, web development, and SEO.',
+    categoryId: 'freelancing',
+    howItWorks:
+      '1. Sign up free and publish clear service gigs with real samples.\n2. Deliver orders placed by global buyers on time.\n3. Withdraw cleared earnings via Payoneer, PayPal, or bank transfer.',
+    earningMethods: ['Freelance Gigs', 'Custom Orders', 'Affiliate Program'],
+    minimumWithdrawal: '$1–$20 (by payout method)',
+    minimumWithdrawalUsd: 20,
+    paymentMethods: ['Payoneer', 'PayPal', 'Bank Transfer'],
+    supportedCountries: ['Worldwide', 'BD', 'IN', 'PK', 'PH', 'US', 'UK'],
+    ageRequirement: '18+ (13+ with parent)',
+    investmentRequired: false,
+    feesInfo: 'Free to list gigs. Fiverr takes a commission fee from completed orders.',
+    riskLevel: 'low',
+    riskInformation:
+      'Competitive marketplace — strong samples and clear communication matter. Admin can update referral link anytime.',
+    referralLink: 'https://www.fiverr.com/',
+    verificationStatus: 'pending',
+    lastVerifiedDate: '2027-01-01',
+    featured: false,
+    published: true,
+  },
+];

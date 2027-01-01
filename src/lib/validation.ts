@@ -120,3 +120,89 @@ export function splitCommaList(input: string, maxItems: number): string[] {
     )
   ).slice(0, maxItems);
 }
+
+/** Ensures document IDs strictly match firestore.rules `^[a-zA-Z0-9_-]+$` (1–128 chars). */
+export function sanitizeDocId(raw: string, fallbackPrefix = 'item'): string {
+  const cleaned = raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 96);
+  return cleaned || `${fallbackPrefix}-${Date.now().toString(36)}`;
+}
+
+export const optionalUrlSchema = z
+  .string()
+  .trim()
+  .max(800)
+  .refine((v) => v === '' || isSafeHttpUrl(v), 'URL must start with https:// or http://');
+
+export const categoryInputSchema = z.object({
+  id: z.string().trim().min(1).max(80),
+  slug: z.string().trim().min(1).max(80),
+  name: z.string().trim().min(2, 'Category name is required.').max(100),
+  nameBn: z.string().trim().max(120).optional(),
+  description: z.string().trim().max(400).optional(),
+  isInvestmentType: z.boolean(),
+  sortOrder: z.number().min(0).max(999),
+  iconName: z.string().trim().max(40).optional(),
+});
+
+export const watchItemSchema = z.object({
+  title: z.string().trim().min(2, 'Title is required.').max(160),
+  description: z.string().trim().max(1200).optional(),
+  mediaUrl: z
+    .string()
+    .trim()
+    .min(8, 'Media URL is required.')
+    .max(1000)
+    .refine((v) => isSafeHttpUrl(v), 'Media URL must start with https:// or http://'),
+  thumbnailUrl: optionalUrlSchema.optional(),
+  rewardPoints: z.number().min(0).max(10000),
+  dailyLimit: z.number().int().min(1).max(100),
+  rewardedAdApproved: z.boolean(),
+  published: z.boolean(),
+});
+
+export const notificationInputSchema = z.object({
+  title: z.string().trim().min(2, 'Notification title is required.').max(140),
+  message: z.string().trim().min(3, 'Notification message is required.').max(1200),
+  level: z.enum(['info', 'warning', 'success']),
+  active: z.boolean(),
+});
+
+export const socialGateSchema = z.object({
+  enabled: z.boolean(),
+  youtubeUrl: optionalUrlSchema,
+  youtubeLabel: z.string().trim().max(80),
+  facebookUrl: optionalUrlSchema,
+  facebookLabel: z.string().trim().max(80),
+  waitSeconds: z.number().min(3).max(30),
+  rememberHours: z.number().min(1).max(720),
+  titleEn: z.string().trim().max(120),
+  titleBn: z.string().trim().max(160),
+  subtitleEn: z.string().trim().max(320),
+  subtitleBn: z.string().trim().max(380),
+});
+
+export const adsConfigSchema = z.object({
+  enabled: z.boolean(),
+  preRedirectEnabled: z.boolean(),
+  periodicEnabled: z.boolean(),
+  periodicIntervalSeconds: z.number().min(30).max(1800),
+  periodicMaxPerSession: z.number().min(1).max(30),
+  displaySeconds: z.number().min(2).max(15),
+  providerName: z.string().trim().max(80),
+  adUnitLabel: z.string().trim().max(80),
+  adUnitLabelBn: z.string().trim().max(100).optional(),
+  adSlotCode: z.string().trim().max(240),
+  sponsorTitle: z.string().trim().max(120).optional(),
+  sponsorTitleBn: z.string().trim().max(160).optional(),
+  sponsorDescription: z.string().trim().max(320).optional(),
+  sponsorDescriptionBn: z.string().trim().max(380).optional(),
+  sponsorImageUrl: optionalUrlSchema.optional(),
+  sponsorTargetUrl: optionalUrlSchema.optional(),
+  rewardedAdsEnabled: z.boolean(),
+});
+

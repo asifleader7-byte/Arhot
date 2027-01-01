@@ -16,7 +16,7 @@ import {
 import type { EarningSite, Language, ReportReason, SiteCategory, UserProfile } from '../types';
 import { formatApproxCurrency, formatDate } from '../lib/currency';
 import { submitUserReport } from '../lib/dataService';
-import { t } from '../lib/i18n';
+import { t, tr } from '../lib/i18n';
 import { normalizeSafeUrl, reportSchema } from '../lib/validation';
 import { getVerificationMeta } from './SiteCard';
 
@@ -379,43 +379,51 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
 
             {reportStatus === 'sent' ? (
               <div className="mt-4 rounded-2xl bg-emerald-50 p-4 text-sm text-emerald-900">
-                Thank you. Your report has been submitted to the administrator for review.
+                {tr(
+                  lang,
+                  'Thank you. Your report has been submitted to the administrator for review.',
+                  'ধন্যবাদ। আপনার রিপোর্টটি যাচাইয়ের জন্য অ্যাডমিনের কাছে পাঠানো হয়েছে।'
+                )}
                 <button
                   type="button"
                   onClick={() => setReportOpen(false)}
                   className="btn-neon-primary mt-4 w-full rounded-xl py-2.5 text-xs font-bold"
                 >
-                  Done
+                  {tr(lang, 'Done', 'সম্পন্ন')}
                 </button>
               </div>
             ) : (
               <form onSubmit={handleReportSubmit} className="mt-4 space-y-4">
                 <div>
                   <label className="mb-1.5 block text-xs font-bold uppercase text-[#5C2563]">
-                    Reason
+                    {tr(lang, 'Reason', 'কারণ')}
                   </label>
                   <select
                     value={reason}
                     onChange={(e) => setReason(e.target.value as ReportReason)}
                     className="input-glass"
                   >
-                    <option value="broken_link">Broken referral link</option>
-                    <option value="scam_suspicion">Scam or suspicious activity</option>
-                    <option value="outdated_info">Outdated info / payout limit</option>
-                    <option value="payment_issue">Payment problem</option>
-                    <option value="other">Other</option>
+                    <option value="broken_link">{tr(lang, 'Broken referral link', 'লিংক কাজ করছে না')}</option>
+                    <option value="scam_suspicion">{tr(lang, 'Scam or suspicious activity', 'স্ক্যাম বা সন্দেহজনক কার্যক্রম')}</option>
+                    <option value="outdated_info">{tr(lang, 'Outdated info / payout limit', 'পুরনো তথ্য / পেআউট সীমা')}</option>
+                    <option value="payment_issue">{tr(lang, 'Payment problem', 'পেমেন্ট সমস্যা')}</option>
+                    <option value="other">{tr(lang, 'Other', 'অন্যান্য')}</option>
                   </select>
                 </div>
 
                 <div>
                   <label className="mb-1.5 block text-xs font-bold uppercase text-[#5C2563]">
-                    Details
+                    {tr(lang, 'Details', 'বিস্তারিত')}
                   </label>
                   <textarea
                     rows={4}
                     value={details}
                     onChange={(e) => setDetails(e.target.value)}
-                    placeholder="Share what happened so the admin can verify..."
+                    placeholder={tr(
+                      lang,
+                      'Share what happened so the admin can verify...',
+                      'কী সমস্যা হয়েছে লিখুন যাতে অ্যাডমিন যাচাই করতে পারেন...'
+                    )}
                     className="input-glass resize-none"
                     required
                   />
@@ -432,7 +440,9 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
                   disabled={reportStatus === 'submitting'}
                   className="btn-neon-primary w-full rounded-xl py-2.5 text-sm font-bold disabled:opacity-60"
                 >
-                  {reportStatus === 'submitting' ? 'Sending...' : 'Submit Report'}
+                  {reportStatus === 'submitting'
+                    ? tr(lang, 'Sending...', 'পাঠানো হচ্ছে...')
+                    : tr(lang, 'Submit Report', 'রিপোর্ট পাঠান')}
                 </button>
               </form>
             )}

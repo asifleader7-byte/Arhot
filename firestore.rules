@@ -2,22 +2,12 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Global safety net: default deny everything
     match /{document=**} {
       allow read, write: if false;
     }
 
-    // Core helpers
     function isValidId(id) {
-      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
-    }
-
-    function incoming() {
-      return request.resource.data;
-    }
-
-    function existing() {
-      return resource.data;
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
     }
 
     function isSignedIn() {
@@ -38,380 +28,189 @@ service cloud.firestore {
     }
 
     function isSafeUrl(val, maxLen) {
-      return val is string
-        && val.size() <= maxLen
-        && (val == '' || val.matches('^https?://.*'));
+      return val is string && val.size() <= maxLen && (val == '' || val.matches('^https?://.*'));
     }
 
     function isRequiredSafeUrl(val, maxLen) {
-      return val is string
-        && val.size() >= 8
-        && val.size() <= maxLen
-        && val.matches('^https?://.*');
+      return val is string && val.size() >= 8 && val.size() <= maxLen && val.matches('^https?://.*');
     }
 
-    function isBoundedStringList(arr, maxItems) {
-      return arr is list
-        && arr.size() <= maxItems
-        && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 120));
+    function isValidList(arr, maxItems) {
+      return arr is list && arr.size() <= maxItems;
     }
 
-    function isValidSiteCategory(data) {
-      return data.keys().hasAll(['id', 'slug', 'name', 'isInvestmentType', 'sortOrder'])
-        && data.keys().hasOnly(['id', 'slug', 'name', 'nameBn', 'description', 'isInvestmentType', 'sortOrder', 'iconName', 'createdAt'])
-        && isValidId(data.id)
-        && data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 80
-        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
-        && (!('nameBn' in data) || (data.nameBn is string && data.nameBn.size() <= 120))
-        && (!('description' in data) || (data.description is string && data.description.size() <= 400))
-        && data.isInvestmentType is bool
-        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 999
-        && (!('iconName' in data) || (data.iconName is string && data.iconName.size() <= 40))
-        && (!('createdAt' in data) || data.createdAt is timestamp);
+    function validCategory(d) {
+      return d.keys().hasAll(['id', 'slug', 'name', 'isInvestmentType', 'sortOrder'])
+        && d.keys().hasOnly(['id', 'slug', 'name', 'nameBn', 'description', 'isInvestmentType', 'sortOrder', 'iconName', 'createdAt'])
+        && isValidId(d.id)
+        && d.slug is string && d.slug.size() >= 1 && d.slug.size() <= 80
+        && d.name is string && d.name.size() >= 1 && d.name.size() <= 100
+        && d.isInvestmentType is bool
+        && d.sortOrder is number && d.sortOrder >= 0 && d.sortOrder <= 999;
     }
 
-    function isValidEarningSite(data) {
-      return data.keys().hasAll([
-          'id', 'name', 'description', 'categoryId', 'referralLink',
-          'investmentRequired', 'verificationStatus', 'featured', 'published',
-          'createdAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
-          'id', 'name', 'logoUrl', 'description', 'categoryId', 'howItWorks',
-          'earningMethods', 'minimumWithdrawal', 'minimumWithdrawalUsd',
-          'paymentMethods', 'supportedCountries', 'ageRequirement',
-          'investmentRequired', 'investmentDetails', 'feesInfo',
-          'riskLevel', 'riskInformation', 'paymentProofUrl', 'paymentProofNote',
-          'referralLink', 'verificationStatus', 'lastVerifiedDate',
-          'featured', 'published', 'createdAt', 'updatedAt'
-        ])
-        && isValidId(data.id)
-        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
-        && (!('logoUrl' in data) || isSafeUrl(data.logoUrl, 800))
-        && data.description is string && data.description.size() >= 1 && data.description.size() <= 2000
-        && isValidId(data.categoryId)
-        && (!('howItWorks' in data) || (data.howItWorks is string && data.howItWorks.size() <= 3000))
-        && (!('earningMethods' in data) || isBoundedStringList(data.earningMethods, 15))
-        && (!('minimumWithdrawal' in data) || (data.minimumWithdrawal is string && data.minimumWithdrawal.size() <= 120))
-        && (!('minimumWithdrawalUsd' in data) || (data.minimumWithdrawalUsd is number && data.minimumWithdrawalUsd >= 0 && data.minimumWithdrawalUsd <= 1000000))
-        && (!('paymentMethods' in data) || isBoundedStringList(data.paymentMethods, 20))
-        && (!('supportedCountries' in data) || isBoundedStringList(data.supportedCountries, 60))
-        && (!('ageRequirement' in data) || (data.ageRequirement is string && data.ageRequirement.size() <= 100))
-        && data.investmentRequired is bool
-        && (!('investmentDetails' in data) || (data.investmentDetails is string && data.investmentDetails.size() <= 600))
-        && (!('feesInfo' in data) || (data.feesInfo is string && data.feesInfo.size() <= 400))
-        && (!('riskLevel' in data) || data.riskLevel in ['low', 'medium', 'high', 'unknown'])
-        && (!('riskInformation' in data) || (data.riskInformation is string && data.riskInformation.size() <= 1000))
-        && (!('paymentProofUrl' in data) || isSafeUrl(data.paymentProofUrl, 800))
-        && (!('paymentProofNote' in data) || (data.paymentProofNote is string && data.paymentProofNote.size() <= 500))
-        && isRequiredSafeUrl(data.referralLink, 1000)
-        && data.verificationStatus in ['verified', 'pending', 'unverified', 'warning']
-        && (!('lastVerifiedDate' in data) || (data.lastVerifiedDate is string && data.lastVerifiedDate.size() <= 40))
-        && data.featured is bool
-        && data.published is bool
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+    function validSite(d) {
+      return d.keys().hasAll(['id', 'name', 'description', 'categoryId', 'referralLink', 'investmentRequired', 'verificationStatus', 'featured', 'published', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['id', 'name', 'logoUrl', 'description', 'categoryId', 'howItWorks', 'earningMethods', 'minimumWithdrawal', 'minimumWithdrawalUsd', 'paymentMethods', 'supportedCountries', 'ageRequirement', 'investmentRequired', 'investmentDetails', 'feesInfo', 'riskLevel', 'riskInformation', 'paymentProofUrl', 'paymentProofNote', 'referralLink', 'verificationStatus', 'lastVerifiedDate', 'featured', 'published', 'createdAt', 'updatedAt'])
+        && isValidId(d.id)
+        && isValidId(d.categoryId)
+        && d.name is string && d.name.size() >= 1 && d.name.size() <= 120
+        && d.description is string && d.description.size() >= 1 && d.description.size() <= 2000
+        && (!('logoUrl' in d) || isSafeUrl(d.logoUrl, 800))
+        && (!('paymentProofUrl' in d) || isSafeUrl(d.paymentProofUrl, 800))
+        && (!('earningMethods' in d) || isValidList(d.earningMethods, 15))
+        && (!('paymentMethods' in d) || isValidList(d.paymentMethods, 20))
+        && (!('supportedCountries' in d) || isValidList(d.supportedCountries, 60))
+        && isRequiredSafeUrl(d.referralLink, 1000)
+        && d.investmentRequired is bool
+        && d.verificationStatus in ['verified', 'pending', 'unverified', 'warning']
+        && (!('riskLevel' in d) || d.riskLevel in ['low', 'medium', 'high', 'unknown'])
+        && d.featured is bool
+        && d.published is bool
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
     }
 
-    function isValidWatchEarnItem(data) {
-      return data.keys().hasAll([
-          'id', 'title', 'mediaUrl', 'rewardPoints', 'dailyLimit',
-          'rewardedAdApproved', 'published', 'createdAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
-          'id', 'title', 'description', 'mediaUrl', 'thumbnailUrl',
-          'rewardPoints', 'dailyLimit', 'durationSeconds',
-          'rewardedAdApproved', 'requiresManualReview', 'published',
-          'createdAt', 'updatedAt'
-        ])
-        && isValidId(data.id)
-        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
-        && (!('description' in data) || (data.description is string && data.description.size() <= 1200))
-        && isRequiredSafeUrl(data.mediaUrl, 1000)
-        && (!('thumbnailUrl' in data) || isSafeUrl(data.thumbnailUrl, 800))
-        && data.rewardPoints is number && data.rewardPoints >= 0 && data.rewardPoints <= 10000
-        && data.dailyLimit is number && data.dailyLimit >= 1 && data.dailyLimit <= 100
-        && (!('durationSeconds' in data) || (data.durationSeconds is number && data.durationSeconds >= 0 && data.durationSeconds <= 14400))
-        && data.rewardedAdApproved is bool
-        && (!('requiresManualReview' in data) || data.requiresManualReview is bool)
-        && data.published is bool
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+    function validWatchItem(d) {
+      return d.keys().hasAll(['id', 'title', 'mediaUrl', 'rewardPoints', 'dailyLimit', 'rewardedAdApproved', 'published', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['id', 'title', 'description', 'mediaUrl', 'thumbnailUrl', 'rewardPoints', 'dailyLimit', 'durationSeconds', 'rewardedAdApproved', 'requiresManualReview', 'published', 'createdAt', 'updatedAt'])
+        && isValidId(d.id)
+        && d.title is string && d.title.size() >= 1 && d.title.size() <= 160
+        && isRequiredSafeUrl(d.mediaUrl, 1000)
+        && (!('thumbnailUrl' in d) || isSafeUrl(d.thumbnailUrl, 800))
+        && d.rewardPoints is number && d.rewardPoints >= 0 && d.rewardPoints <= 10000
+        && d.dailyLimit is number && d.dailyLimit >= 1 && d.dailyLimit <= 100
+        && d.rewardedAdApproved is bool
+        && d.published is bool
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
     }
 
-    function isValidRewardClaim(data) {
-      return data.keys().hasAll([
-          'id', 'userId', 'itemId', 'itemTitle', 'rewardPoints',
-          'claimDay', 'status', 'createdAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
-          'id', 'userId', 'username', 'itemId', 'itemTitle',
-          'rewardPoints', 'claimDay', 'status', 'reviewNote',
-          'createdAt', 'updatedAt'
-        ])
-        && isValidId(data.id)
-        && data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128
-        && (!('username' in data) || (data.username is string && data.username.size() <= 80))
-        && isValidId(data.itemId)
-        && data.itemTitle is string && data.itemTitle.size() >= 1 && data.itemTitle.size() <= 160
-        && data.rewardPoints is number && data.rewardPoints >= 0 && data.rewardPoints <= 10000
-        && data.claimDay is string && data.claimDay.size() == 10 && data.claimDay.matches('^\\d{4}-\\d{2}-\\d{2}$')
-        && data.status in ['pending', 'approved', 'rejected']
-        && (!('reviewNote' in data) || (data.reviewNote is string && data.reviewNote.size() <= 400))
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+    function validClaim(d) {
+      return d.keys().hasAll(['id', 'userId', 'itemId', 'itemTitle', 'rewardPoints', 'claimDay', 'status', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['id', 'userId', 'username', 'itemId', 'itemTitle', 'rewardPoints', 'claimDay', 'status', 'reviewNote', 'createdAt', 'updatedAt'])
+        && isValidId(d.id)
+        && isValidId(d.itemId)
+        && d.userId is string && d.userId.size() >= 1 && d.userId.size() <= 128
+        && d.rewardPoints is number && d.rewardPoints >= 0 && d.rewardPoints <= 10000
+        && d.claimDay is string && d.claimDay.size() == 10
+        && d.status in ['pending', 'approved', 'rejected']
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
     }
 
-    function isValidUserFavorite(data, siteId) {
-      return data.keys().hasAll(['siteId', 'createdAt'])
-        && data.keys().hasOnly(['siteId', 'createdAt'])
-        && data.siteId == siteId
-        && isValidId(data.siteId)
-        && data.createdAt is timestamp;
+    function validNotif(d) {
+      return d.keys().hasAll(['id', 'title', 'message', 'level', 'active', 'createdAt'])
+        && d.keys().hasOnly(['id', 'title', 'message', 'level', 'targetUserId', 'active', 'createdAt'])
+        && isValidId(d.id)
+        && d.title is string && d.title.size() >= 1 && d.title.size() <= 140
+        && d.message is string && d.message.size() >= 1 && d.message.size() <= 1200
+        && d.level in ['info', 'warning', 'success']
+        && d.active is bool
+        && d.createdAt is timestamp;
     }
 
-    function isValidNotification(data) {
-      return data.keys().hasAll(['id', 'title', 'message', 'level', 'active', 'createdAt'])
-        && data.keys().hasOnly(['id', 'title', 'message', 'level', 'targetUserId', 'active', 'createdAt'])
-        && isValidId(data.id)
-        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
-        && data.message is string && data.message.size() >= 1 && data.message.size() <= 1200
-        && data.level in ['info', 'warning', 'success']
-        && (!('targetUserId' in data) || (data.targetUserId is string && data.targetUserId.size() <= 128))
-        && data.active is bool
-        && data.createdAt is timestamp;
+    function validReport(d) {
+      return d.keys().hasAll(['id', 'siteId', 'siteName', 'reporterId', 'reason', 'details', 'status', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['id', 'siteId', 'siteName', 'reporterId', 'reporterName', 'reason', 'details', 'status', 'adminNote', 'createdAt', 'updatedAt'])
+        && isValidId(d.id)
+        && isValidId(d.siteId)
+        && d.reporterId is string && d.reporterId.size() >= 1 && d.reporterId.size() <= 128
+        && d.reason in ['broken_link', 'scam_suspicion', 'outdated_info', 'payment_issue', 'other']
+        && d.details is string && d.details.size() >= 5 && d.details.size() <= 1200
+        && d.status in ['open', 'reviewed', 'resolved']
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
     }
 
-    function isValidUserReport(data) {
-      return data.keys().hasAll([
-          'id', 'siteId', 'siteName', 'reporterId', 'reason',
-          'details', 'status', 'createdAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
-          'id', 'siteId', 'siteName', 'reporterId', 'reporterName',
-          'reason', 'details', 'status', 'adminNote', 'createdAt', 'updatedAt'
-        ])
-        && isValidId(data.id)
-        && isValidId(data.siteId)
-        && data.siteName is string && data.siteName.size() >= 1 && data.siteName.size() <= 120
-        && data.reporterId is string && data.reporterId.size() >= 1 && data.reporterId.size() <= 128
-        && (!('reporterName' in data) || (data.reporterName is string && data.reporterName.size() <= 80))
-        && data.reason in ['broken_link', 'scam_suspicion', 'outdated_info', 'payment_issue', 'other']
-        && data.details is string && data.details.size() >= 5 && data.details.size() <= 1200
-        && data.status in ['open', 'reviewed', 'resolved']
-        && (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 400))
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+    function validProfile(d, uid) {
+      return d.keys().hasAll(['uid', 'username', 'displayName', 'role', 'country', 'currency', 'language', 'rewardPoints', 'status', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['uid', 'username', 'displayName', 'email', 'role', 'country', 'currency', 'language', 'rewardPoints', 'status', 'createdAt', 'updatedAt'])
+        && d.uid == uid
+        && d.username is string && d.username.size() >= 2 && d.username.size() <= 50
+        && d.displayName is string && d.displayName.size() >= 1 && d.displayName.size() <= 80
+        && d.role in ['viewer', 'admin']
+        && d.language in ['en', 'bn']
+        && d.rewardPoints is number && d.rewardPoints >= 0 && d.rewardPoints <= 100000000
+        && d.status in ['active', 'suspended']
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
     }
 
-    function isValidUserProfile(data, uid) {
-      return data.keys().hasAll([
-          'uid', 'username', 'displayName', 'role', 'country',
-          'currency', 'language', 'rewardPoints', 'status', 'createdAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
-          'uid', 'username', 'displayName', 'email', 'role',
-          'country', 'currency', 'language', 'rewardPoints', 'status',
-          'createdAt', 'updatedAt'
-        ])
-        && data.uid == uid
-        && data.username is string && data.username.size() >= 2 && data.username.size() <= 50
-        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
-        && (!('email' in data) || (data.email is string && data.email.size() <= 200))
-        && data.role in ['viewer', 'admin']
-        && data.country is string && data.country.size() >= 2 && data.country.size() <= 10
-        && data.currency is string && data.currency.size() >= 3 && data.currency.size() <= 10
-        && data.language in ['en', 'bn']
-        && data.rewardPoints is number && data.rewardPoints >= 0 && data.rewardPoints <= 100000000
-        && data.status in ['active', 'suspended']
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
-    }
-
-    function isValidSiteConfig(data) {
-      return data.keys().hasAll(['updatedAt'])
-        && data.size() <= 25
-        && data.updatedAt is timestamp;
-    }
-
-    function isValidAdminRole(data, uid) {
-      return data.keys().hasAll(['uid', 'email'])
-        && data.keys().hasOnly(['uid', 'email', 'grantedAt'])
-        && data.uid == uid
-        && data.email is string && data.email.size() >= 5 && data.email.size() <= 200
-        && (!('grantedAt' in data) || data.grantedAt is timestamp);
-    }
-
-    // Public directory categories
     match /site_categories/{categoryId} {
       allow get: if isValidId(categoryId);
       allow list: if resource.data.sortOrder >= 0;
-      allow create: if isAdmin() && isValidId(categoryId) && isValidSiteCategory(incoming()) && incoming().id == categoryId;
-      allow update: if isAdmin() && isValidId(categoryId) && isValidSiteCategory(incoming()) && incoming().id == existing().id;
+      allow create: if isAdmin() && isValidId(categoryId) && validCategory(request.resource.data) && request.resource.data.id == categoryId;
+      allow update: if isAdmin() && isValidId(categoryId) && validCategory(request.resource.data) && request.resource.data.id == resource.data.id;
       allow delete: if isAdmin() && isValidId(categoryId);
     }
 
-    // Curated earning websites directory
     match /earning_sites/{siteId} {
       allow get: if isValidId(siteId) && (resource.data.published == true || isAdmin());
       allow list: if resource.data.published == true || isAdmin();
-      allow create: if isAdmin() && isValidId(siteId) && isValidEarningSite(incoming())
-        && incoming().id == siteId
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
-      allow update: if isAdmin() && isValidId(siteId) && isValidEarningSite(incoming())
-        && incoming().id == existing().id
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time;
+      allow create: if isAdmin() && isValidId(siteId) && validSite(request.resource.data) && request.resource.data.id == siteId && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(siteId) && validSite(request.resource.data) && request.resource.data.id == resource.data.id && request.resource.data.createdAt == resource.data.createdAt && request.resource.data.updatedAt == request.time;
       allow delete: if isAdmin() && isValidId(siteId);
     }
 
-    // Watch & Earn content items
     match /watch_earn_items/{itemId} {
       allow get: if isValidId(itemId) && (resource.data.published == true || isAdmin());
       allow list: if resource.data.published == true || isAdmin();
-      allow create: if isAdmin() && isValidId(itemId) && isValidWatchEarnItem(incoming())
-        && incoming().id == itemId
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
-      allow update: if isAdmin() && isValidId(itemId) && isValidWatchEarnItem(incoming())
-        && incoming().id == existing().id
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time;
+      allow create: if isAdmin() && isValidId(itemId) && validWatchItem(request.resource.data) && request.resource.data.id == itemId && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(itemId) && validWatchItem(request.resource.data) && request.resource.data.id == resource.data.id && request.resource.data.createdAt == resource.data.createdAt && request.resource.data.updatedAt == request.time;
       allow delete: if isAdmin() && isValidId(itemId);
     }
 
-    // Reward claims: users submit strictly as 'pending' referencing a published rewarded item; only admin approves/credits
     match /reward_claims/{claimId} {
       allow get: if isValidId(claimId) && (isOwner(resource.data.userId) || isAdmin());
       allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
-      allow create: if isSignedIn()
-        && isValidId(claimId)
-        && isValidRewardClaim(incoming())
-        && incoming().id == claimId
-        && incoming().userId == request.auth.uid
-        && incoming().status == 'pending'
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time
-        && exists(/databases/$(database)/documents/watch_earn_items/$(incoming().itemId))
-        && get(/databases/$(database)/documents/watch_earn_items/$(incoming().itemId)).data.published == true
-        && get(/databases/$(database)/documents/watch_earn_items/$(incoming().itemId)).data.rewardedAdApproved == true
-        && incoming().rewardPoints == get(/databases/$(database)/documents/watch_earn_items/$(incoming().itemId)).data.rewardPoints;
-      allow update: if isAdmin()
-        && isValidId(claimId)
-        && isValidRewardClaim(incoming())
-        && incoming().userId == existing().userId
-        && incoming().itemId == existing().itemId
-        && incoming().rewardPoints == existing().rewardPoints
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewNote', 'updatedAt']);
+      allow create: if isSignedIn() && isValidId(claimId) && validClaim(request.resource.data) && request.resource.data.id == claimId && request.resource.data.userId == request.auth.uid && request.resource.data.status == 'pending' && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time && exists(/databases/$(database)/documents/watch_earn_items/$(request.resource.data.itemId)) && get(/databases/$(database)/documents/watch_earn_items/$(request.resource.data.itemId)).data.published == true && get(/databases/$(database)/documents/watch_earn_items/$(request.resource.data.itemId)).data.rewardedAdApproved == true && request.resource.data.rewardPoints == get(/databases/$(database)/documents/watch_earn_items/$(request.resource.data.itemId)).data.rewardPoints;
+      allow update: if isAdmin() && isValidId(claimId) && validClaim(request.resource.data) && request.resource.data.userId == resource.data.userId && request.resource.data.itemId == resource.data.itemId && request.resource.data.rewardPoints == resource.data.rewardPoints && request.resource.data.createdAt == resource.data.createdAt && request.resource.data.updatedAt == request.time && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reviewNote', 'updatedAt']);
       allow delete: if isAdmin() && isValidId(claimId);
     }
 
-    // Per-user bookmarked/favorite earning sites
     match /user_favorites/{uid}/items/{siteId} {
       allow get: if isValidId(uid) && isValidId(siteId) && (isOwner(uid) || isAdmin());
       allow list: if isValidId(uid) && (isOwner(uid) || isAdmin());
-      allow create: if isValidId(uid) && isValidId(siteId) && isOwner(uid)
-        && isValidUserFavorite(incoming(), siteId)
-        && incoming().createdAt == request.time;
+      allow create: if isValidId(uid) && isValidId(siteId) && isOwner(uid) && request.resource.data.keys().hasAll(['siteId', 'createdAt']) && request.resource.data.keys().hasOnly(['siteId', 'createdAt']) && request.resource.data.siteId == siteId && request.resource.data.createdAt == request.time;
       allow update: if false;
       allow delete: if isValidId(uid) && isValidId(siteId) && (isOwner(uid) || isAdmin());
     }
 
-    // Notifications (public active broadcasts + owner-targeted alerts)
     match /notifications/{notifId} {
-      allow get: if isValidId(notifId) && (
-        isAdmin()
-        || (resource.data.active == true && (!('targetUserId' in resource.data) || resource.data.targetUserId == '' || isOwner(resource.data.targetUserId)))
-      );
-      allow list: if isAdmin()
-        || (resource.data.active == true && (!('targetUserId' in resource.data) || resource.data.targetUserId == ''))
-        || (isSignedIn() && resource.data.targetUserId == request.auth.uid);
-      allow create: if isAdmin() && isValidId(notifId) && isValidNotification(incoming())
-        && incoming().id == notifId
-        && incoming().createdAt == request.time;
-      allow update: if isAdmin() && isValidId(notifId) && isValidNotification(incoming())
-        && incoming().id == existing().id
-        && incoming().createdAt == existing().createdAt;
+      allow get: if isValidId(notifId) && (isAdmin() || (resource.data.active == true && (!('targetUserId' in resource.data) || resource.data.targetUserId == '' || isOwner(resource.data.targetUserId))));
+      allow list: if isAdmin() || (resource.data.active == true && (!('targetUserId' in resource.data) || resource.data.targetUserId == '')) || (isSignedIn() && resource.data.targetUserId == request.auth.uid);
+      allow create: if isAdmin() && isValidId(notifId) && validNotif(request.resource.data) && request.resource.data.id == notifId && request.resource.data.createdAt == request.time;
+      allow update: if isAdmin() && isValidId(notifId) && validNotif(request.resource.data) && request.resource.data.id == resource.data.id && request.resource.data.createdAt == resource.data.createdAt;
       allow delete: if isAdmin() && isValidId(notifId);
     }
 
-    // User reports on earning websites
     match /user_reports/{reportId} {
       allow get: if isValidId(reportId) && (isOwner(resource.data.reporterId) || isAdmin());
       allow list: if isAdmin() || (isSignedIn() && resource.data.reporterId == request.auth.uid);
-      allow create: if isSignedIn()
-        && isValidId(reportId)
-        && isValidUserReport(incoming())
-        && incoming().id == reportId
-        && incoming().reporterId == request.auth.uid
-        && incoming().status == 'open'
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
-      allow update: if isAdmin()
-        && isValidId(reportId)
-        && isValidUserReport(incoming())
-        && incoming().id == existing().id
-        && incoming().reporterId == existing().reporterId
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt']);
+      allow create: if isSignedIn() && isValidId(reportId) && validReport(request.resource.data) && request.resource.data.id == reportId && request.resource.data.reporterId == request.auth.uid && request.resource.data.status == 'open' && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(reportId) && validReport(request.resource.data) && request.resource.data.id == resource.data.id && request.resource.data.reporterId == resource.data.reporterId && request.resource.data.createdAt == resource.data.createdAt && request.resource.data.updatedAt == request.time && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt']);
       allow delete: if isAdmin() && isValidId(reportId);
     }
 
-    // Site configuration documents (general, ads, homepage)
     match /site_config/{configId} {
-      allow get: if configId in ['general', 'ads', 'homepage'];
-      allow list: if configId in ['general', 'ads', 'homepage'];
-      allow create: if isAdmin() && configId in ['general', 'ads', 'homepage']
-        && isValidSiteConfig(incoming())
-        && incoming().updatedAt == request.time;
-      allow update: if isAdmin() && configId in ['general', 'ads', 'homepage']
-        && isValidSiteConfig(incoming())
-        && incoming().updatedAt == request.time;
+      allow get, list: if configId in ['general', 'ads', 'homepage'];
+      allow create, update: if isAdmin() && configId in ['general', 'ads', 'homepage'] && request.resource.data.keys().hasAll(['updatedAt']) && request.resource.data.size() <= 25 && request.resource.data.updatedAt == request.time;
       allow delete: if false;
     }
 
-    // User profiles (PII-isolated: owner + admin only)
     match /profiles/{uid} {
       allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
       allow list: if isAdmin();
-      allow create: if isValidId(uid) && isOwner(uid)
-        && isValidUserProfile(incoming(), uid)
-        && incoming().role == 'viewer'
-        && incoming().rewardPoints == 0
-        && incoming().status == 'active'
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
-      allow update: if isValidId(uid) && isValidUserProfile(incoming(), uid) && (
-        (
-          isOwner(uid)
-          && incoming().uid == existing().uid
-          && incoming().role == existing().role
-          && incoming().rewardPoints == existing().rewardPoints
-          && incoming().status == existing().status
-          && incoming().createdAt == existing().createdAt
-          && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'country', 'currency', 'language', 'updatedAt'])
-        )
-        || (
-          isAdmin()
-          && incoming().uid == existing().uid
-          && incoming().createdAt == existing().createdAt
-          && incoming().updatedAt == request.time
-        )
-      );
+      allow create: if isValidId(uid) && isOwner(uid) && validProfile(request.resource.data, uid) && request.resource.data.role == 'viewer' && request.resource.data.rewardPoints == 0 && request.resource.data.status == 'active' && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time;
+      allow update: if isValidId(uid) && validProfile(request.resource.data, uid) && ((isOwner(uid) && request.resource.data.uid == resource.data.uid && request.resource.data.role == resource.data.role && request.resource.data.rewardPoints == resource.data.rewardPoints && request.resource.data.status == resource.data.status && request.resource.data.createdAt == resource.data.createdAt && request.resource.data.updatedAt == request.time && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'country', 'currency', 'language', 'updatedAt'])) || (isAdmin() && request.resource.data.uid == resource.data.uid && request.resource.data.createdAt == resource.data.createdAt && request.resource.data.updatedAt == request.time));
       allow delete: if isAdmin() && isValidId(uid);
     }
 
-    // Verified admin roles registry
     match /admin_roles/{uid} {
       allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
       allow list: if isAdmin();
-      allow create: if isAdmin() && isValidId(uid) && isValidAdminRole(incoming(), uid);
-      allow update: if isAdmin() && isValidId(uid) && isValidAdminRole(incoming(), uid);
+      allow create, update: if isAdmin() && isValidId(uid) && request.resource.data.keys().hasAll(['uid', 'email']) && request.resource.data.keys().hasOnly(['uid', 'email', 'grantedAt']) && request.resource.data.uid == uid && request.resource.data.email is string;
       allow delete: if isAdmin() && isValidId(uid);
     }
   }

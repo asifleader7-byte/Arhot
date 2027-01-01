@@ -13,7 +13,11 @@ import type {
   UserProfile,
   WatchEarnItem,
 } from './types';
-import { evaluatePreRedirectAd } from './lib/adManager';
+import {
+  canShowPeriodicAd,
+  evaluatePreRedirectAd,
+  markPeriodicAdShown,
+} from './lib/adManager';
 import {
   ensureUserProfile,
   fetchSiteConfigs,
@@ -23,16 +27,15 @@ import {
   listMyRewardClaims,
   listNotifications,
   listWatchEarnItems,
+  readCachedCategories,
+  readCachedConfigs,
+  readCachedSites,
   toggleFavoriteSite,
   verifyAdminAccess,
 } from './lib/dataService';
-import {
-  DEFAULT_ADS_CONFIG,
-  DEFAULT_CATEGORIES,
-  DEFAULT_GENERAL_CONFIG,
-  DEFAULT_HOMEPAGE_CONFIG,
-} from './lib/defaults';
+import { DEFAULT_SOCIAL_GATE } from './lib/defaults';
 import { auth } from './lib/firebase';
+import { tr } from './lib/i18n';
 import { AdInterstitialModal } from './components/AdInterstitialModal';
 import { AuthModal } from './components/AuthModal';
 import { DashboardPage, type DashboardTab } from './components/DashboardPage';
@@ -41,7 +44,12 @@ import { Footer } from './components/Footer';
 import { HomePage } from './components/HomePage';
 import { LoadingState } from './components/LoadingState';
 import { MobileBottomNav } from './components/MobileBottomNav';
+import { PeriodicAdModal } from './components/PeriodicAdModal';
 import { SiteDetailPage } from './components/SiteDetailPage';
+import {
+  isSocialGateUnlocked,
+  SocialEntryGate,
+} from './components/SocialEntryGate';
 import { TopNavbar } from './components/TopNavbar';
 import { WatchEarnPage } from './components/WatchEarnPage';
 import { AdminDashboard } from './components/admin/AdminDashboard';
@@ -108,16 +116,22 @@ function AppContent() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [profile, setProfile] = useState<UserProfile | null>(null);
 
-  const [loadingData, setLoadingData] = useState(true);
-  const [categories, setCategories] = useState<SiteCategory[]>(DEFAULT_CATEGORIES);
-  const [sites, setSites] = useState<EarningSite[]>([]);
+  const initialConfigs = useMemo(() => readCachedConfigs(), []);
+  const [loadingData, setLoadingData] = useState(false);
+  const [categories, setCategories] = useState<SiteCategory[]>(() => readCachedCategories());
+  const [sites, setSites] = useState<EarningSite[]>(() => readCachedSites());
   const [watchItems, setWatchItems] = useState<WatchEarnItem[]>([]);
-  const [general, setGeneral] = useState<GeneralConfig>(DEFAULT_GENERAL_CONFIG);
-  const [adsConfig, setAdsConfig] = useState<AdsConfig>(DEFAULT_ADS_CONFIG);
-  const [homepage, setHomepage] = useState<HomepageConfig>(DEFAULT_HOMEPAGE_CONFIG);
+  const [general, setGeneral] = useState<GeneralConfig>(initialConfigs.general);
+  const [adsConfig, setAdsConfig] = useState<AdsConfig>(initialConfigs.ads);
+  const [homepage, setHomepage] = useState<HomepageConfig>(initialConfigs.homepage);
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
   const [claims, setClaims] = useState<RewardClaim[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+
+  const [gateUnlocked, setGateUnlocked] = useState<boolean>(() =>
+    isSocialGateUnlocked(initialConfigs.general.socialGate)
+  );
+  const [periodicAdOpen, setPeriodicAdOpen] = useState(false);
 
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [pendingAdRedirect, setPendingAdRedirect] = useState<{
@@ -141,14 +155,13 @@ function AppContent() {
   }, []);
 
   const loadPublicData = useCallback(async () => {
-    setLoadingData(true);
     try {
       const [cats, publicSites, watch, cfg, notifs] = await Promise.all([
         listCategories(),
         listEarningSites(false),
         listWatchEarnItems(false),
         fetchSiteConfigs(),
-        listNotifications(authUser?.uid || null, false),
+        listNotifications(auth.currentUser?.uid || null, false),
       ]);
       setCategories(cats);
       setSites(publicSites);
@@ -156,11 +169,12 @@ function AppContent() {
       setGeneral(cfg.general);
       setAdsConfig(cfg.ads);
       setHomepage(cfg.homepage);
+      setGateUnlocked(isSocialGateUnlocked(cfg.general.socialGate));
       setNotifications(notifs);
     } finally {
       setLoadingData(false);
     }
-  }, [authUser?.uid]);
+  }, []);
 
   useEffect(() => {
     void loadPublicData();
@@ -206,6 +220,22 @@ function AppContent() {
     });
     return unsub;
   }, [loadUserPrivateData]);
+
+  // Occasional non-rewarded browsing ad scheduler (never runs on /admin or social gate)
+  useEffect(() => {
+    if (route.view === 'admin' || !gateUnlocked || pendingAdRedirect || authModalOpen) return;
+    if (!adsConfig.enabled || !adsConfig.periodicEnabled) return;
+
+    const intervalMs = Math.min(1800, Math.max(30, Math.round(adsConfig.periodicIntervalSeconds || 120))) * 1000;
+    const timer = window.setInterval(() => {
+      if (canShowPeriodicAd(adsConfig)) {
+        markPeriodicAdShown();
+        setPeriodicAdOpen(true);
+      }
+    }, Math.min(intervalMs, 30000));
+
+    return () => window.clearInterval(timer);
+  }, [route.view, gateUnlocked, pendingAdRedirect, authModalOpen, adsConfig]);
 
   const handleToggleLang = () => {
     const next: Language = lang === 'en' ? 'bn' : 'en';
@@ -259,14 +289,16 @@ function AppContent() {
   const activeSite =
     route.view === 'site' ? sites.find((s) => s.id === route.siteId) || null : null;
 
-  // Private Admin Route (/admin — never linked in public UI)
+  // Private Admin Route (/admin — never blocked by social gate)
   if (route.view === 'admin') {
     if (!authReady) {
-      return <LoadingState label="Checking admin access..." />;
+      return <LoadingState label={tr(lang, 'Checking admin access...', 'অ্যাডমিন অনুমতি যাচাই হচ্ছে...')} />;
     }
     if (!authUser || !isAdmin) {
       return (
         <AdminLogin
+          lang={lang}
+          onToggleLang={handleToggleLang}
           currentUserEmail={authUser?.email}
           onSuccess={async () => {
             if (auth.currentUser) {
@@ -280,8 +312,23 @@ function AppContent() {
     }
     return (
       <AdminDashboard
+        lang={lang}
+        onToggleLang={handleToggleLang}
         onBackHome={() => navigate({ view: 'home' })}
         onPublicDataChanged={() => void loadPublicData()}
+      />
+    );
+  }
+
+  // Optional YouTube & Facebook Entry Gate (configured in Admin Panel)
+  if (!gateUnlocked && general.socialGate?.enabled) {
+    return (
+      <SocialEntryGate
+        brandName={general.brandName || 'ARHOT'}
+        config={{ ...DEFAULT_SOCIAL_GATE, ...general.socialGate }}
+        lang={lang}
+        onToggleLang={handleToggleLang}
+        onUnlocked={() => setGateUnlocked(true)}
       />
     );
   }
@@ -419,6 +466,13 @@ function AppContent() {
         adsConfig={adsConfig}
         lang={lang}
         onClose={() => setPendingAdRedirect(null)}
+      />
+
+      <PeriodicAdModal
+        isOpen={periodicAdOpen && !pendingAdRedirect && !authModalOpen}
+        adsConfig={adsConfig}
+        lang={lang}
+        onClose={() => setPeriodicAdOpen(false)}
       />
     </div>
   );
