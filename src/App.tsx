@@ -37,6 +37,7 @@ import {
 import { DEFAULT_SOCIAL_GATE } from './lib/defaults';
 import { auth } from './lib/firebase';
 import { tr } from './lib/i18n';
+import { loadMonetagScripts } from './lib/monetag';
 import { AdInterstitialModal } from './components/AdInterstitialModal';
 import { AuthModal } from './components/AuthModal';
 import { DashboardPage, type DashboardTab } from './components/DashboardPage';
@@ -238,6 +239,12 @@ function AppContent() {
     });
     return unsub;
   }, [loadUserPrivateData]);
+
+  // Load Monetag ad scripts once on public routes only (never on /admin)
+  useEffect(() => {
+    if (route.view === 'admin') return;
+    loadMonetagScripts();
+  }, [route.view]);
 
   // Occasional non-rewarded browsing ad scheduler (never runs on /admin or social gate)
   useEffect(() => {
