@@ -486,9 +486,9 @@ export function VideoManagerPanel({
                     <td className="py-3 px-4">
                       <div className="flex items-center gap-3">
                         <div className="w-16 aspect-video rounded-lg overflow-hidden bg-white/6 shrink-0">
-                          {v.thumbnailUrl ? (
+                          {v.thumbnailUrl.trim() ? (
                             <img
-                              src={v.thumbnailUrl}
+                              src={v.thumbnailUrl.trim()}
                               alt=""
                               referrerPolicy="no-referrer"
                               className="w-full h-full object-cover"

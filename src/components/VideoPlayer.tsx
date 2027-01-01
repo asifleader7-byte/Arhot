@@ -40,6 +40,9 @@ export function VideoPlayer({ videoUrl, posterUrl, title }: VideoPlayerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const hideTimerRef = useRef<number | null>(null);
+  const retryCountRef = useRef(0);
+  const retryTimerRef = useRef<number | null>(null);
+  const lastTimeRef = useRef(0);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -53,6 +56,8 @@ export function VideoPlayer({ videoUrl, posterUrl, title }: VideoPlayerProps) {
   const [showControls, setShowControls] = useState(true);
   const [playbackRate, setPlaybackRate] = useState(1);
 
+  const isHlsSource = /\.m3u8(\?|#|$)/i.test(safeSrc);
+
   const cycleSpeed = useCallback(() => {
     const speeds = [0.75, 1, 1.25, 1.5, 2];
     const nextIdx = (speeds.indexOf(playbackRate) + 1) % speeds.length;
@@ -62,7 +67,9 @@ export function VideoPlayer({ videoUrl, posterUrl, title }: VideoPlayerProps) {
   }, [playbackRate]);
 
   const togglePiP = useCallback(async () => {
-    const v = videoRef.current as (HTMLVideoElement & { requestPictureInPicture?: () => Promise<unknown> }) | null;
+    const v = videoRef.current as
+      | (HTMLVideoElement & { requestPictureInPicture?: () => Promise<unknown> })
+      | null;
     if (!v) return;
     try {
       if (document.pictureInPictureElement) {
@@ -84,6 +91,13 @@ export function VideoPlayer({ videoUrl, posterUrl, title }: VideoPlayerProps) {
   }, [isPlaying]);
 
   useEffect(() => {
+    retryCountRef.current = 0;
+    lastTimeRef.current = 0;
+    if (retryTimerRef.current) {
+      window.clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+
     setHasError(false);
     setIsLoading(true);
     setIsPlaying(false);
@@ -94,8 +108,7 @@ export function VideoPlayer({ videoUrl, posterUrl, title }: VideoPlayerProps) {
     const v = videoRef.current;
     if (!v || !safeSrc || embed.type !== 'html5') return;
 
-    const isHls = /\.m3u8(\?|#|$)/i.test(safeSrc);
-    if (!isHls) {
+    if (!isHlsSource) {
       if (v.getAttribute('src') !== safeSrc) {
         v.src = safeSrc;
       }
@@ -111,26 +124,42 @@ export function VideoPlayer({ videoUrl, posterUrl, title }: VideoPlayerProps) {
       const hls = new Hls({
         enableWorker: true,
         lowLatencyMode: false,
-        maxBufferLength: 30,
-        maxMaxBufferLength: 60,
+        maxBufferLength: 60,
+        maxMaxBufferLength: 180,
+        backBufferLength: 60,
+        fragLoadingMaxRetry: 6,
+        manifestLoadingMaxRetry: 6,
+        levelLoadingMaxRetry: 6,
+        fragLoadingRetryDelay: 800,
       });
       hls.loadSource(safeSrc);
       hls.attachMedia(v);
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        retryCountRef.current = 0;
         setIsLoading(false);
+        setHasError(false);
+      });
+      hls.on(Hls.Events.FRAG_LOADED, () => {
+        retryCountRef.current = 0;
+        setHasError(false);
       });
       hls.on(Hls.Events.ERROR, (_event, data) => {
-        if (data.fatal) {
-          if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-            hls.startLoad();
-          } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
-            hls.recoverMediaError();
-          } else {
-            setIsLoading(false);
-            setHasError(true);
-            hls.destroy();
-          }
+        if (!data.fatal) return;
+        if (data.type === Hls.ErrorTypes.NETWORK_ERROR && retryCountRef.current < 4) {
+          retryCountRef.current += 1;
+          setIsLoading(true);
+          hls.startLoad();
+          return;
         }
+        if (data.type === Hls.ErrorTypes.MEDIA_ERROR && retryCountRef.current < 4) {
+          retryCountRef.current += 1;
+          setIsLoading(true);
+          hls.recoverMediaError();
+          return;
+        }
+        setIsLoading(false);
+        setHasError(true);
+        hls.destroy();
       });
       return () => {
         hls.destroy();
@@ -138,7 +167,7 @@ export function VideoPlayer({ videoUrl, posterUrl, title }: VideoPlayerProps) {
     }
 
     v.src = safeSrc;
-  }, [safeSrc, embed.type]);
+  }, [safeSrc, embed.type, isHlsSource]);
 
   useEffect(() => {
     const onFsChange = () => {
@@ -148,6 +177,7 @@ export function VideoPlayer({ videoUrl, posterUrl, title }: VideoPlayerProps) {
     return () => {
       document.removeEventListener('fullscreenchange', onFsChange);
       if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current);
+      if (retryTimerRef.current) window.clearTimeout(retryTimerRef.current);
     };
   }, []);
 
@@ -155,12 +185,58 @@ export function VideoPlayer({ videoUrl, posterUrl, title }: VideoPlayerProps) {
     const v = videoRef.current;
     if (!v || hasError) return;
     if (v.paused) {
-      v.play().catch(() => setHasError(true));
+      const playPromise = v.play();
+      if (playPromise) {
+        playPromise.catch((err: unknown) => {
+          const name = (err as { name?: string })?.name || '';
+          // Never show a stream error for browser autoplay blocks or quick toggle aborts
+          if (name === 'NotAllowedError' || name === 'AbortError') {
+            setIsLoading(false);
+            setIsPlaying(false);
+            return;
+          }
+          setIsLoading(true);
+        });
+      }
     } else {
       v.pause();
     }
     resetHideTimer();
   }, [hasError, resetHideTimer]);
+
+  const handleVideoError = useCallback(() => {
+    const v = videoRef.current;
+    if (!v || isHlsSource) return;
+
+    // Silent automatic recovery up to 2 times before showing any fallback message
+    if (retryCountRef.current < 2) {
+      retryCountRef.current += 1;
+      setIsLoading(true);
+      setHasError(false);
+      const resumeAt = lastTimeRef.current;
+      if (retryTimerRef.current) window.clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = window.setTimeout(() => {
+        if (!videoRef.current) return;
+        videoRef.current.load();
+        if (resumeAt > 0) {
+          const restore = () => {
+            if (videoRef.current) {
+              videoRef.current.currentTime = resumeAt;
+            }
+          };
+          videoRef.current.addEventListener('loadedmetadata', restore, { once: true });
+        }
+        videoRef.current.play().catch(() => {
+          // Stay silent if browser blocks autoplay on recovery
+        });
+      }, 900 * retryCountRef.current);
+      return;
+    }
+
+    setIsLoading(false);
+    setIsPlaying(false);
+    setHasError(true);
+  }, [isHlsSource]);
 
   const seekBy = useCallback(
     (delta: number) => {
@@ -168,6 +244,7 @@ export function VideoPlayer({ videoUrl, posterUrl, title }: VideoPlayerProps) {
       if (!v || !Number.isFinite(v.duration)) return;
       v.currentTime = Math.max(0, Math.min(v.duration, v.currentTime + delta));
       setCurrentTime(v.currentTime);
+      lastTimeRef.current = v.currentTime;
       resetHideTimer();
     },
     [resetHideTimer]
@@ -178,6 +255,7 @@ export function VideoPlayer({ videoUrl, posterUrl, title }: VideoPlayerProps) {
     if (!v || !Number.isFinite(value)) return;
     v.currentTime = value;
     setCurrentTime(value);
+    lastTimeRef.current = value;
     resetHideTimer();
   };
 
@@ -206,7 +284,9 @@ export function VideoPlayer({ videoUrl, posterUrl, title }: VideoPlayerProps) {
 
   const toggleFullscreen = useCallback(async () => {
     const el = containerRef.current;
-    const v = videoRef.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null;
+    const v = videoRef.current as
+      | (HTMLVideoElement & { webkitEnterFullscreen?: () => void })
+      | null;
     if (!el) return;
     try {
       if (document.fullscreenElement) {
@@ -222,12 +302,23 @@ export function VideoPlayer({ videoUrl, posterUrl, title }: VideoPlayerProps) {
     resetHideTimer();
   }, [resetHideTimer]);
 
-  const retryPlayback = () => {
-    const v = videoRef.current;
+  const manualReload = () => {
+    retryCountRef.current = 0;
     setHasError(false);
     setIsLoading(true);
+    const v = videoRef.current;
     if (v) {
+      const resumeAt = lastTimeRef.current;
       v.load();
+      if (resumeAt > 0) {
+        v.addEventListener(
+          'loadedmetadata',
+          () => {
+            if (videoRef.current) videoRef.current.currentTime = resumeAt;
+          },
+          { once: true }
+        );
+      }
       v.play().catch(() => {});
     }
   };
@@ -260,12 +351,12 @@ export function VideoPlayer({ videoUrl, posterUrl, title }: VideoPlayerProps) {
     return (
       <div className="aspect-video w-full rounded-2xl bg-[#0a0a12] border border-white/10 flex flex-col items-center justify-center p-6 text-center">
         <AlertTriangle className="w-8 h-8 text-[#F5C451] mb-3" />
-        <p className="text-sm text-zinc-200 font-medium">No valid video source configured.</p>
+        <p className="text-sm text-zinc-200 font-medium">কোনো বৈধ ভিডিও লিঙ্ক পাওয়া যায়নি।</p>
       </div>
     );
   }
 
-  if (embed.type !== 'html5') {
+  if (embed.type !== 'html5' && embed.src) {
     return (
       <div className="relative aspect-video w-full rounded-2xl overflow-hidden bg-black six-neon-border six-neon-glow-active">
         <iframe
@@ -290,7 +381,7 @@ export function VideoPlayer({ videoUrl, posterUrl, title }: VideoPlayerProps) {
     >
       <video
         ref={videoRef}
-        src={/\.m3u8(\?|#|$)/i.test(safeSrc) ? undefined : safeSrc}
+        src={isHlsSource ? undefined : safeSrc || undefined}
         poster={safePoster || undefined}
         playsInline
         preload="auto"
@@ -298,7 +389,13 @@ export function VideoPlayer({ videoUrl, posterUrl, title }: VideoPlayerProps) {
         onPlay={() => {
           setIsPlaying(true);
           setIsLoading(false);
+          setHasError(false);
           resetHideTimer();
+        }}
+        onPlaying={() => {
+          retryCountRef.current = 0;
+          setIsLoading(false);
+          setHasError(false);
         }}
         onPause={() => {
           setIsPlaying(false);
@@ -309,48 +406,47 @@ export function VideoPlayer({ videoUrl, posterUrl, title }: VideoPlayerProps) {
         onLoadedMetadata={(e) => {
           setDuration(e.currentTarget.duration || 0);
           setIsLoading(false);
+          setHasError(false);
         }}
         onTimeUpdate={(e) => {
           const v = e.currentTarget;
-          setCurrentTime(v.currentTime || 0);
+          const now = v.currentTime || 0;
+          setCurrentTime(now);
+          lastTimeRef.current = now;
           if (v.buffered.length > 0 && v.duration > 0) {
             setBufferedPct((v.buffered.end(v.buffered.length - 1) / v.duration) * 100);
           }
         }}
-        onError={() => {
-          setIsLoading(false);
-          setIsPlaying(false);
-          setHasError(true);
-        }}
+        onError={handleVideoError}
         className="w-full h-full object-contain bg-black cursor-pointer"
       />
 
-      {/* Loading Ring Indicator */}
+      {/* Smooth Loading Ring Indicator */}
       {isLoading && !hasError && (
-        <div className="absolute inset-0 flex items-center justify-center bg-black/45 pointer-events-none">
+        <div className="absolute inset-0 flex items-center justify-center bg-black/35 pointer-events-none">
           <div className="w-12 h-12 arhot-loader-ring p-[3px]">
             <div className="w-full h-full rounded-full bg-black/90" />
           </div>
         </div>
       )}
 
-      {/* Error Recovery Overlay */}
+      {/* Permanent failure fallback only after automatic recovery attempts */}
       {hasError && (
         <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#07070e]/95 p-6 text-center">
           <AlertTriangle className="w-9 h-9 text-[#E11D48] mb-3" />
           <h3 className="font-display text-lg font-semibold text-white mb-1">
-            Playback could not start
+            ভিডিওটি এই মুহূর্তে চালু করা যায়নি
           </h3>
           <p className="text-xs sm:text-sm text-zinc-400 max-w-sm mb-5">
-            The video stream may be unavailable or your connection was interrupted.
+            সরাসরি .mp4 বা .m3u8 ফাইলটি যাচাই করুন অথবা আপনার ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।
           </p>
           <button
             type="button"
-            onClick={retryPlayback}
+            onClick={manualReload}
             className="inline-flex items-center gap-2 neon-btn px-5 py-2.5 rounded-xl text-sm cursor-pointer"
           >
             <RotateCcw className="w-4 h-4" />
-            Retry Stream
+            আবার চালান
           </button>
         </div>
       )}

@@ -97,9 +97,9 @@ export function ProfilePage({
           <div className="space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-center gap-4 min-w-0">
-                {user.photoURL ? (
+                {user.photoURL?.trim() ? (
                   <img
-                    src={user.photoURL}
+                    src={user.photoURL.trim()}
                     alt={shownName}
                     referrerPolicy="no-referrer"
                     className="w-16 h-16 rounded-full object-cover border-2 border-[#00F5FF]"

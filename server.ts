@@ -45,7 +45,7 @@ const ALLOWED_MIME_EXT: Record<string, string> = {
   'video/quicktime': '.mov',
 };
 
-const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
+const MAX_UPLOAD_BYTES = 500 * 1024 * 1024;
 
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => {

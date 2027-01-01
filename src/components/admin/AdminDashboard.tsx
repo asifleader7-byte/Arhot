@@ -109,18 +109,20 @@ function SmoothVideoGuideCard() {
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs sm:text-sm text-zinc-300 leading-relaxed">
         <div className="rounded-xl bg-white/[0.04] border border-white/8 p-3.5">
-          <div className="font-semibold text-white mb-1">১. দ্রুত স্ট্রিমিংয়ের জন্য সেরা উৎস</div>
-          সরাসরি বড় ফাইল না রেখে <span className="text-[#00F5FF]">Cloudflare Stream</span>,{' '}
-          <span className="text-[#00F5FF]">Bunny.net CDN</span>, অথবা{' '}
-          <span className="text-[#00F5FF]">YouTube (Unlisted)</span> / Vimeo লিঙ্ক ব্যবহার করলে
-          বাফারিং ছাড়াই সঙ্গে সঙ্গে ভিডিও চালু হয়।
+          <div className="font-semibold text-white mb-1">১. ১ ঘন্টার লম্বা ভিডিওর জন্য সেরা ব্যবস্থা</div>
+          ১ ঘন্টার বড় ভিডিও বাফারিং ছাড়া চালাতে{' '}
+          <span className="text-[#00F5FF]">Bunny Stream</span>,{' '}
+          <span className="text-[#00F5FF]">Cloudflare Stream</span>, অথবা{' '}
+          <span className="text-[#00F5FF]">Cloudflare R2 / Firebase Storage</span>-এ আপলোড করে
+          সরাসরি <span className="text-[#00F5FF]">.m3u8 (HLS)</span> বা{' '}
+          <span className="text-[#00F5FF]">.mp4</span> লিঙ্ক দিন।
         </div>
         <div className="rounded-xl bg-white/[0.04] border border-white/8 p-3.5">
           <div className="font-semibold text-white mb-1">২. MP4 আপলোড করলে যা মেনে চলবেন</div>
           ভিডিওটি <span className="text-[#F5C451]">MP4 (H.264 + AAC, 720p/1080p)</span> এবং{' '}
-          <span className="text-[#F5C451]">faststart</span> মোডে সেভ করুন (Bitrate 2–4 Mbps)।
-          থাম্বনেইল ছবি <span className="text-[#F5C451]">JPG/WebP (200 KB-এর নিচে)</span> রাখলে পেজ
-          অনেক দ্রুত লোড হবে।
+          <span className="text-[#F5C451]">faststart</span> মোডে রাখলে শুরু থেকে শেষ পর্যন্ত
+          টেনে দেখলেও লোডিং আটকাবে না। থাম্বনেইল <span className="text-[#F5C451]">WebP/JPG (&lt;200 KB)</span>{' '}
+          রাখুন।
         </div>
       </div>
     </div>

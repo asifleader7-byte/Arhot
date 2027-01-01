@@ -74,10 +74,13 @@ async function uploadToFirebaseStorage(
       contentType: file.type,
     });
 
-    const timeout = window.setTimeout(() => {
-      task.cancel();
-      reject(new Error('Storage upload timed out'));
-    }, 12000);
+    const timeout =
+      folder === 'videos'
+        ? null
+        : window.setTimeout(() => {
+            task.cancel();
+            reject(new Error('Image upload timed out'));
+          }, 20000);
 
     task.on(
       'state_changed',
@@ -87,11 +90,11 @@ async function uploadToFirebaseStorage(
         }
       },
       (err) => {
-        window.clearTimeout(timeout);
+        if (timeout !== null) window.clearTimeout(timeout);
         reject(err);
       },
       async () => {
-        window.clearTimeout(timeout);
+        if (timeout !== null) window.clearTimeout(timeout);
         try {
           const url = await getDownloadURL(task.snapshot.ref);
           resolve(url);

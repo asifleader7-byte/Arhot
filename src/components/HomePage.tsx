@@ -137,12 +137,16 @@ export function HomePage({
               className="lg:col-span-7 group relative aspect-video lg:aspect-auto lg:min-h-[380px] rounded-2xl overflow-hidden bg-[#0a0a12] six-neon-border six-neon-glow-active cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00F5FF]"
               aria-label={`${t.watchNow}: ${heroVideo.title}`}
             >
-              <img
-                src={sanitizeHref(heroVideo.thumbnailUrl)}
-                alt={heroVideo.title}
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
-              />
+              {sanitizeHref(heroVideo.thumbnailUrl) ? (
+                <img
+                  src={sanitizeHref(heroVideo.thumbnailUrl)}
+                  alt={heroVideo.title}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                />
+              ) : (
+                <div className="w-full h-full bg-gradient-to-br from-[#9D4EDD]/30 via-[#0a0a12] to-[#00F5FF]/25" />
+              )}
               <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
               <div className="absolute inset-0 flex items-center justify-center">
                 <span className="w-16 h-16 sm:w-20 sm:h-20 rounded-full flex items-center justify-center bg-black/60 border border-white/25 backdrop-blur-md text-white shadow-[0_0_32px_rgba(0,245,255,0.45)] transition-transform duration-200 group-hover:scale-110">
@@ -157,12 +161,14 @@ export function HomePage({
             </button>
           </div>
         ) : (
-          <div className="glass-panel rounded-2xl p-10 text-center six-neon-border">
-            <h1 className="font-display text-4xl font-extrabold six-neon-text mb-3">
+          <div className="glass-panel rounded-2xl p-10 sm:p-14 text-center six-neon-border space-y-3">
+            <h1 className="font-display text-4xl sm:text-5xl font-extrabold six-neon-text">
               {settings.logoText || 'A.R.HOT🫦'}
             </h1>
-            <p className="text-sm text-zinc-300 max-w-md mx-auto">
-              {settings.tagline}
+            <p className="text-sm sm:text-base text-zinc-200 max-w-lg mx-auto leading-relaxed">
+              {language === 'bn'
+                ? 'এখনো কোনো ভিডিও প্রকাশ করা হয়নি। অ্যাডমিন নতুন ভিডিও আপলোড করলে এখানে দেখা যাবে।'
+                : 'No videos have been published yet. New uploads will appear here shortly.'}
             </p>
           </div>
         )}
