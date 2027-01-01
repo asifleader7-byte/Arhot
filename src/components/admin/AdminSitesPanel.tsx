@@ -19,7 +19,8 @@ import {
 } from '../../lib/dataService';
 import { tr } from '../../lib/i18n';
 import { uploadMediaFile } from '../../lib/mediaUpload';
-import { siteInputSchema, splitCommaList } from '../../lib/validation';
+import { resolveDirectImageUrl, siteInputSchema, splitCommaList } from '../../lib/validation';
+import { ImageUrlPreview } from '../ImageUrlPreview';
 
 interface AdminSitesPanelProps {
   lang: Language;
@@ -191,7 +192,7 @@ export const AdminSitesPanel: React.FC<AdminSitesPanelProps> = ({
 
     const payload = {
       name: editing.name,
-      logoUrl: editing.logoUrl,
+      logoUrl: resolveDirectImageUrl(editing.logoUrl) || editing.logoUrl.trim(),
       description: editing.description,
       categoryId: editing.categoryId,
       howItWorks: editing.howItWorks,
@@ -207,7 +208,7 @@ export const AdminSitesPanel: React.FC<AdminSitesPanelProps> = ({
       feesInfo: editing.feesInfo,
       riskLevel: editing.riskLevel,
       riskInformation: editing.riskInformation,
-      paymentProofUrl: editing.paymentProofUrl,
+      paymentProofUrl: resolveDirectImageUrl(editing.paymentProofUrl) || editing.paymentProofUrl.trim(),
       paymentProofNote: editing.paymentProofNote,
       referralLink: editing.referralLink,
       verificationStatus: editing.verificationStatus,
@@ -509,6 +510,7 @@ export const AdminSitesPanel: React.FC<AdminSitesPanelProps> = ({
                     />
                   </label>
                 </div>
+                <ImageUrlPreview url={editing.logoUrl} lang={lang} label="Logo" />
               </div>
 
               <div>
@@ -536,6 +538,7 @@ export const AdminSitesPanel: React.FC<AdminSitesPanelProps> = ({
                     />
                   </label>
                 </div>
+                <ImageUrlPreview url={editing.paymentProofUrl} lang={lang} label="Payment Proof" />
               </div>
 
               <div className="sm:col-span-2 text-[11px] font-medium text-[#65316B]">

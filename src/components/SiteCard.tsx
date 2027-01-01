@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -71,6 +71,10 @@ export const SiteCard: React.FC<SiteCardProps> = ({
 }) => {
   const [imgFailed, setImgFailed] = useState(false);
   const safeLogo = normalizeSafeUrl(site.logoUrl);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [safeLogo]);
   const ver = getVerificationMeta(site.verificationStatus, lang);
   const VerIcon = ver.icon;
   const categoryLabel =

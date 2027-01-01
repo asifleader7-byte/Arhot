@@ -38,7 +38,8 @@ import {
 import { DEFAULT_SOCIAL_GATE } from '../../lib/defaults';
 import { formatDate } from '../../lib/currency';
 import { tr } from '../../lib/i18n';
-import { sanitizeDocId } from '../../lib/validation';
+import { resolveDirectImageUrl, sanitizeDocId } from '../../lib/validation';
+import { ImageUrlPreview } from '../ImageUrlPreview';
 import { SocialEntryGate } from '../SocialEntryGate';
 
 type NotifyFn = (message: string, type?: 'success' | 'error') => void;
@@ -480,7 +481,10 @@ export const AdminAdsPanel: React.FC<{
         e.preventDefault();
         setSaving(true);
         try {
-          await saveAdsConfig(form);
+          await saveAdsConfig({
+            ...form,
+            sponsorImageUrl: resolveDirectImageUrl(form.sponsorImageUrl) || (form.sponsorImageUrl || '').trim(),
+          });
           onNotify(
             tr(lang, 'Success! Ad settings updated.', 'সাকসেসফুল! বিজ্ঞাপন সেটিংস আপডেট হয়েছে।'),
             'success'
@@ -664,6 +668,7 @@ export const AdminAdsPanel: React.FC<{
             value={form.sponsorImageUrl || ''}
             onChange={(e) => setForm({ ...form, sponsorImageUrl: e.target.value })}
           />
+          <ImageUrlPreview url={form.sponsorImageUrl || ''} lang={lang} label="Sponsor Banner" />
         </div>
         <div>
           <label className="mb-1 block text-xs font-bold text-[#5C2563]">

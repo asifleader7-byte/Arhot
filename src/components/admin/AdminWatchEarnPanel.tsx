@@ -9,7 +9,8 @@ import {
 } from '../../lib/dataService';
 import { formatDate } from '../../lib/currency';
 import { tr } from '../../lib/i18n';
-import { watchItemSchema } from '../../lib/validation';
+import { resolveDirectImageUrl, watchItemSchema } from '../../lib/validation';
+import { ImageUrlPreview } from '../ImageUrlPreview';
 
 interface AdminWatchEarnPanelProps {
   lang: Language;
@@ -59,7 +60,7 @@ export const AdminWatchEarnPanel: React.FC<AdminWatchEarnPanelProps> = ({
         title: parsed.data.title,
         description: parsed.data.description || '',
         mediaUrl: parsed.data.mediaUrl,
-        thumbnailUrl: parsed.data.thumbnailUrl || '',
+        thumbnailUrl: resolveDirectImageUrl(parsed.data.thumbnailUrl) || parsed.data.thumbnailUrl || '',
         rewardPoints: parsed.data.rewardPoints,
         dailyLimit: parsed.data.dailyLimit,
         rewardedAdApproved: parsed.data.rewardedAdApproved,
@@ -216,12 +217,15 @@ export const AdminWatchEarnPanel: React.FC<AdminWatchEarnPanelProps> = ({
           onChange={(e) => setMediaUrl(e.target.value)}
           required
         />
-        <input
-          className="input-glass text-xs"
-          placeholder={tr(lang, 'Thumbnail URL (optional)', 'থাম্বনেইল লিংক (ঐচ্ছিক)')}
-          value={thumbnailUrl}
-          onChange={(e) => setThumbnailUrl(e.target.value)}
-        />
+        <div>
+          <input
+            className="input-glass text-xs"
+            placeholder={tr(lang, 'Thumbnail URL (optional)', 'থাম্বনেইল লিংক (ঐচ্ছিক)')}
+            value={thumbnailUrl}
+            onChange={(e) => setThumbnailUrl(e.target.value)}
+          />
+          <ImageUrlPreview url={thumbnailUrl} lang={lang} label="Thumbnail" />
+        </div>
         <div className="grid grid-cols-2 gap-3">
           <input
             type="number"

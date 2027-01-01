@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -55,6 +55,14 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
 
   const safeLogo = normalizeSafeUrl(site.logoUrl);
   const safeProof = normalizeSafeUrl(site.paymentProofUrl);
+
+  useEffect(() => {
+    setLogoFailed(false);
+  }, [safeLogo]);
+
+  useEffect(() => {
+    setProofFailed(false);
+  }, [safeProof]);
   const ver = getVerificationMeta(site.verificationStatus, lang);
   const VerIcon = ver.icon;
   const catLabel = lang === 'bn' && category?.nameBn ? category.nameBn : category?.name || site.categoryId;

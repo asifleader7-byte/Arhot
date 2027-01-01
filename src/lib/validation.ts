@@ -11,11 +11,79 @@ export function isSafeHttpUrl(raw: string): boolean {
   }
 }
 
-export function normalizeSafeUrl(raw?: string): string | undefined {
+export function resolveDirectImageUrl(raw?: string): string | undefined {
   if (!raw) return undefined;
   const trimmed = raw.trim();
-  if (!trimmed) return undefined;
-  return isSafeHttpUrl(trimmed) ? trimmed : undefined;
+  if (!trimmed || !isSafeHttpUrl(trimmed)) return undefined;
+
+  try {
+    const u = new URL(trimmed);
+    const host = u.hostname.toLowerCase();
+
+    // Google Drive share links -> direct thumbnail image endpoint
+    if (host === 'drive.google.com') {
+      const fileMatch = u.pathname.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+      const id = fileMatch?.[1] || u.searchParams.get('id');
+      if (id) {
+        return `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w1000`;
+      }
+    }
+
+    // Dropbox share links -> raw direct link
+    if (host === 'www.dropbox.com' || host === 'dropbox.com') {
+      u.searchParams.delete('dl');
+      u.searchParams.set('raw', '1');
+      return u.toString();
+    }
+
+    // Imgur single-page URL (not gallery/album/direct i.imgur.com) -> direct image
+    if (host === 'imgur.com' || host === 'www.imgur.com') {
+      const m = u.pathname.match(/^\/([a-zA-Z0-9]{5,12})$/);
+      if (m) {
+        return `https://i.imgur.com/${m[1]}.jpg`;
+      }
+    }
+  } catch {
+    return trimmed;
+  }
+
+  return trimmed;
+}
+
+export function normalizeSafeUrl(raw?: string): string | undefined {
+  return resolveDirectImageUrl(raw);
+}
+
+/** Detects common non-direct photo viewer page URLs (which <img> tags cannot display). */
+export function getImageLinkIssue(raw: string, lang: 'en' | 'bn'): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (!isSafeHttpUrl(trimmed)) {
+    return lang === 'bn'
+      ? 'লিংকটি অবশ্যই https:// অথবা http:// দিয়ে শুরু হতে হবে।'
+      : 'URL must start with https:// or http://';
+  }
+  try {
+    const host = new URL(trimmed).hostname.toLowerCase();
+    if (host === 'ibb.co' || host === 'www.ibb.co') {
+      return lang === 'bn'
+        ? 'এটি ImgBB পেজের লিংক, ছবির সরাসরি লিংক নয়। ImgBB-তে ছবিটির নিচে "Direct link" (যেটি i.ibb.co দিয়ে শুরু হয়) কপি করে বসান।'
+        : 'This is an ImgBB webpage link, not a direct image file. Copy the "Direct link" starting with i.ibb.co instead.';
+    }
+    if (host === 'postimg.cc' || host === 'www.postimg.cc') {
+      return lang === 'bn'
+        ? 'এটি Postimages পেজের লিংক। "Direct link" (i.postimg.cc/...) কপি করে বসান।'
+        : 'This is a Postimages webpage link. Copy the "Direct link" (i.postimg.cc/...) instead.';
+    }
+    if (host === 'photos.app.goo.gl' || host === 'photos.google.com') {
+      return lang === 'bn'
+        ? 'Google Photos লিংক সরাসরি ওয়েবসাইটে দেখায় না। ছবিটি ImgBB-তে আপলোড করে Direct link (i.ibb.co/...) ব্যবহার করুন।'
+        : 'Google Photos links cannot be embedded directly. Upload to ImgBB/Cloudinary and paste the direct image URL.';
+    }
+  } catch {
+    // ignore
+  }
+  return null;
 }
 
 export function extractDomain(raw: string): string {

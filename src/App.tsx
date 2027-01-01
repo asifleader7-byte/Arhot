@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import type {
   AdsConfig,
@@ -31,6 +31,7 @@ import {
   readCachedConfigs,
   readCachedSites,
   toggleFavoriteSite,
+  updateMyPreferences,
   verifyAdminAccess,
 } from './lib/dataService';
 import { DEFAULT_SOCIAL_GATE } from './lib/defaults';
@@ -180,30 +181,47 @@ function AppContent() {
     void loadPublicData();
   }, [loadPublicData]);
 
-  const loadUserPrivateData = useCallback(
-    async (user: User) => {
+  const prefsRef = useRef({ country, currency, lang });
+  useEffect(() => {
+    prefsRef.current = { country, currency, lang };
+  }, [country, currency, lang]);
+
+  const loadUserPrivateData = useCallback(async (user: User) => {
+    try {
+      const current = prefsRef.current;
+      const [prof, favs, myClaims, notifs, adminOk] = await Promise.all([
+        ensureUserProfile(user, {
+          country: current.country,
+          currency: current.currency,
+          language: current.lang,
+        }),
+        listMyFavorites(user.uid),
+        listMyRewardClaims(user.uid),
+        listNotifications(user.uid, false),
+        verifyAdminAccess(user),
+      ]);
+      setProfile(prof);
+      setFavoriteIds(new Set(favs));
+      setClaims(myClaims);
+      setNotifications(notifs);
+      setIsAdmin(adminOk);
+
+      // Respect explicit local choice so toggling language never snaps back to stale Firestore value
+      let hasLocalLang = false;
       try {
-        const [prof, favs, myClaims, notifs, adminOk] = await Promise.all([
-          ensureUserProfile(user, { country, currency, language: lang }),
-          listMyFavorites(user.uid),
-          listMyRewardClaims(user.uid),
-          listNotifications(user.uid, false),
-          verifyAdminAccess(user),
-        ]);
-        setProfile(prof);
-        setFavoriteIds(new Set(favs));
-        setClaims(myClaims);
-        setNotifications(notifs);
-        setIsAdmin(adminOk);
-        if (prof.language) setLang(prof.language);
-        if (prof.currency) setCurrency(prof.currency);
-        if (prof.country) setCountry(prof.country);
-      } catch (err) {
-        console.error('Failed loading user profile:', err);
+        hasLocalLang = Boolean(localStorage.getItem(STORAGE_LANG));
+      } catch {
+        hasLocalLang = false;
       }
-    },
-    [country, currency, lang]
-  );
+      if (!hasLocalLang && prof.language) {
+        setLang(prof.language);
+      }
+      if (prof.currency) setCurrency(prof.currency);
+      if (prof.country) setCountry(prof.country);
+    } catch (err) {
+      console.error('Failed loading user profile:', err);
+    }
+  }, []);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (user) => {
@@ -244,6 +262,18 @@ function AppContent() {
       localStorage.setItem(STORAGE_LANG, next);
     } catch {
       // ignore
+    }
+    setProfile((prev) => (prev ? { ...prev, language: next } : prev));
+    if (auth.currentUser) {
+      const current = prefsRef.current;
+      void updateMyPreferences(auth.currentUser.uid, {
+        displayName: profile?.displayName || auth.currentUser.displayName || 'Member',
+        country: profile?.country || current.country || 'GLOBAL',
+        currency: profile?.currency || current.currency || 'USD',
+        language: next,
+      }).catch(() => {
+        // localStorage already preserves user choice even if offline or restricted
+      });
     }
   };
 
