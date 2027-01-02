@@ -170,6 +170,19 @@ export function buildYouTubeSubscribeUrl(raw?: string): string {
   }
 }
 
+/** Detects safe Telegram group, channel, or message links (t.me / telegram.me / telegram.dog). */
+export function isTelegramUrl(raw?: string): boolean {
+  if (!raw) return false;
+  const trimmed = raw.trim();
+  if (!isSafeHttpUrl(trimmed)) return false;
+  try {
+    const host = new URL(trimmed).hostname.toLowerCase().replace(/^www\./, '');
+    return host === 't.me' || host === 'telegram.me' || host === 'telegram.dog';
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Normalizes a user-entered Name/Username into a stable slug for synthetic auth email mapping.
  * Ordinary users only type Name + Password; no email field is needed.

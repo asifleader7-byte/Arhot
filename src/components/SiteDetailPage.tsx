@@ -8,6 +8,7 @@ import {
   Flag,
   Globe,
   Heart,
+  Send,
   ShieldAlert,
   UserCheck,
   Wallet,
@@ -18,7 +19,7 @@ import type { EarningSite, Language, ReportReason, SiteCategory, UserProfile } f
 import { formatApproxCurrency, formatDate } from '../lib/currency';
 import { submitUserReport } from '../lib/dataService';
 import { t, tr } from '../lib/i18n';
-import { isSafeHttpUrl, normalizeSafeUrl, reportSchema } from '../lib/validation';
+import { isSafeHttpUrl, isTelegramUrl, normalizeSafeUrl, reportSchema } from '../lib/validation';
 import { getVerificationMeta } from './SiteCard';
 import { SubscribeBeforeVideoModal } from './SubscribeBeforeVideoModal';
 
@@ -64,6 +65,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
 
   const safeLogo = normalizeSafeUrl(site.logoUrl);
   const safeProof = normalizeSafeUrl(site.paymentProofUrl);
+  const proofIsTelegram = isTelegramUrl(site.paymentProofUrl);
 
   useEffect(() => {
     setLogoFailed(false);
@@ -381,30 +383,54 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
             <p className="mt-3 text-sm text-[#65316B]">Check the platform website for payout options.</p>
           )}
 
-          {site.verificationStatus === 'verified' && (safeProof || site.paymentProofNote) && (
+          {(proofIsTelegram ||
+            (site.verificationStatus === 'verified' && (safeProof || site.paymentProofNote)) ||
+            site.paymentProofNote) && (
             <div className="mt-5 border-t border-[#7C3AED]/12 pt-4">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-700">
-                {t(lang, 'paymentProofTitle')}
+              <h3
+                className={`text-xs font-bold uppercase tracking-wider ${
+                  site.verificationStatus === 'verified' ? 'text-emerald-700' : 'text-sky-700'
+                }`}
+              >
+                {site.verificationStatus === 'verified'
+                  ? t(lang, 'paymentProofTitle')
+                  : tr(lang, 'Payment Proof (Telegram)', 'পেমেন্ট প্রুফ (টেলিগ্রাম)')}
               </h3>
               {site.paymentProofNote && (
                 <p className="mt-1.5 text-xs text-[#4A1C50]">{site.paymentProofNote}</p>
               )}
-              {safeProof && !proofFailed && (
+              {safeProof && proofIsTelegram ? (
                 <a
                   href={safeProof}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="mt-2.5 block overflow-hidden rounded-xl border border-emerald-200 bg-white"
+                  className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-sky-500 px-4 py-3 text-xs font-extrabold text-white shadow-md shadow-sky-500/25 transition hover:bg-sky-600"
                 >
-                  <img
-                    src={safeProof}
-                    alt={`${site.name} payment proof`}
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                    onError={() => setProofFailed(true)}
-                    className="h-44 w-full object-cover"
-                  />
+                  <Send className="h-4 w-4" />
+                  <span>
+                    {tr(lang, 'View Proof on Telegram', 'টেলিগ্রামে পেমেন্ট প্রুফ দেখুন')}
+                  </span>
                 </a>
+              ) : (
+                site.verificationStatus === 'verified' &&
+                safeProof &&
+                !proofFailed && (
+                  <a
+                    href={safeProof}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-2.5 block overflow-hidden rounded-xl border border-emerald-200 bg-white"
+                  >
+                    <img
+                      src={safeProof}
+                      alt={`${site.name} payment proof`}
+                      loading="lazy"
+                      referrerPolicy="no-referrer"
+                      onError={() => setProofFailed(true)}
+                      className="h-44 w-full object-cover"
+                    />
+                  </a>
+                )
               )}
             </div>
           )}

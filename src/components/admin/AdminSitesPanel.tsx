@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import {
   CheckCircle2,
-  Database,
   Edit3,
   ExternalLink,
   Plus,
+  Send,
   ShieldAlert,
   Trash2,
   Upload,
@@ -22,14 +22,15 @@ import type {
 import { toAdminError } from '../../lib/adminErrors';
 import {
   deleteEarningSite,
+  deleteStarterDemoSites,
   saveEarningSite,
   saveSiteVideoLink,
-  seedStarterFreeSites,
 } from '../../lib/dataService';
 import { tr } from '../../lib/i18n';
 import { uploadMediaFile } from '../../lib/mediaUpload';
 import {
   isSafeHttpUrl,
+  isTelegramUrl,
   isYouTubeUrl,
   resolveDirectImageUrl,
   siteInputSchema,
@@ -113,12 +114,12 @@ export const AdminSitesPanel: React.FC<AdminSitesPanelProps> = ({
 }) => {
   const [editing, setEditing] = useState<SiteFormState | null>(null);
   const [saving, setSaving] = useState(false);
-  const [seeding, setSeeding] = useState(false);
+  const [removingDemos, setRemovingDemos] = useState(false);
   const [uploading, setUploading] = useState<'logo' | 'proof' | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [error, setError] = useState('');
 
-  const hasStarterItems = sites.some((s) => s.id.startsWith('starter-'));
+  const starterDemoIds = sites.filter((s) => s.id.startsWith('starter-')).map((s) => s.id);
 
   const openEdit = (site: EarningSite) => {
     setError('');
@@ -178,16 +179,16 @@ export const AdminSitesPanel: React.FC<AdminSitesPanelProps> = ({
     }
   };
 
-  const handleSeedStarters = async () => {
-    setSeeding(true);
+  const handleRemoveDemos = async () => {
+    setRemovingDemos(true);
     setError('');
     try {
-      const count = await seedStarterFreeSites();
+      const count = await deleteStarterDemoSites(starterDemoIds);
       onNotify(
         tr(
           lang,
-          `Success! ${count} free earning sites saved to Firestore.`,
-          `সাকসেসফুল! ${count}টি ফ্রি আর্নিং সাইট ফায়ারবেসে সেভ হয়েছে।`
+          `Success! ${count} demo sites removed.`,
+          `সাকসেসফুল! ${count}টি ডেমো সাইট মুছে ফেলা হয়েছে।`
         ),
         'success'
       );
@@ -197,7 +198,7 @@ export const AdminSitesPanel: React.FC<AdminSitesPanelProps> = ({
       setError(msg);
       onNotify(msg, 'error');
     } finally {
-      setSeeding(false);
+      setRemovingDemos(false);
     }
   };
 
@@ -228,7 +229,9 @@ export const AdminSitesPanel: React.FC<AdminSitesPanelProps> = ({
       feesInfo: editing.feesInfo,
       riskLevel: editing.riskLevel,
       riskInformation: editing.riskInformation,
-      paymentProofUrl: resolveDirectImageUrl(editing.paymentProofUrl) || editing.paymentProofUrl.trim(),
+      paymentProofUrl: isTelegramUrl(editing.paymentProofUrl)
+        ? editing.paymentProofUrl.trim()
+        : resolveDirectImageUrl(editing.paymentProofUrl) || editing.paymentProofUrl.trim(),
       paymentProofNote: editing.paymentProofNote,
       referralLink: editing.referralLink,
       verificationStatus: editing.verificationStatus,
@@ -315,17 +318,21 @@ export const AdminSitesPanel: React.FC<AdminSitesPanelProps> = ({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {hasStarterItems && (
+          {starterDemoIds.length > 0 && (
             <button
               type="button"
-              disabled={seeding}
-              onClick={() => void handleSeedStarters()}
-              className="btn-glass-outline inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2.5 text-xs font-bold disabled:opacity-60"
+              disabled={removingDemos}
+              onClick={() => void handleRemoveDemos()}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-60"
             >
-              <Database className="h-4 w-4 text-[#7C3AED]" />
-              {seeding
-                ? tr(lang, 'Saving...', 'সেভ হচ্ছে...')
-                : tr(lang, 'Save Free Starter Sites to Firestore', 'ফ্রি সাইটগুলো Firestore-এ সেভ করুন')}
+              <Trash2 className="h-4 w-4" />
+              {removingDemos
+                ? tr(lang, 'Removing...', 'মুছে ফেলা হচ্ছে...')
+                : tr(
+                    lang,
+                    `Remove ${starterDemoIds.length} Demo Sites`,
+                    `সব ডেমো সাইট মুছুন (${starterDemoIds.length})`
+                  )}
             </button>
           )}
           <button
@@ -367,7 +374,7 @@ export const AdminSitesPanel: React.FC<AdminSitesPanelProps> = ({
                 return (
                   <tr key={site.id} className="hover:bg-white/45">
                     <td className="px-4 py-3">
-                      <div className="flex items-center gap-1.5 font-bold text-[#2D0A31]">
+                      <div className="flex flex-wrap items-center gap-1.5 font-bold text-[#2D0A31]">
                         <span>{site.name}</span>
                         {general.siteVideoLinks?.[site.id] && (
                           <span
@@ -375,6 +382,14 @@ export const AdminSitesPanel: React.FC<AdminSitesPanelProps> = ({
                             className="inline-flex items-center gap-0.5 rounded bg-rose-100 px-1.5 py-0.5 text-[9px] font-extrabold text-rose-700"
                           >
                             <Youtube className="h-2.5 w-2.5" /> YT
+                          </span>
+                        )}
+                        {isTelegramUrl(site.paymentProofUrl) && (
+                          <span
+                            title={tr(lang, 'Has Telegram proof link', 'টেলিগ্রাম প্রুফ লিংক যুক্ত আছে')}
+                            className="inline-flex items-center gap-0.5 rounded bg-sky-100 px-1.5 py-0.5 text-[9px] font-extrabold text-sky-700"
+                          >
+                            <Send className="h-2.5 w-2.5" /> TG
                           </span>
                         )}
                       </div>
@@ -593,15 +608,22 @@ export const AdminSitesPanel: React.FC<AdminSitesPanelProps> = ({
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-bold text-[#5C2563]">
-                  {tr(lang, 'Payment Proof URL or Upload', 'পেমেন্ট প্রুফ URL বা আপলোড')}
+                <label className="mb-1 flex items-center gap-1.5 text-xs font-bold text-[#5C2563]">
+                  <Send className="h-3.5 w-3.5 text-sky-500" />
+                  <span>
+                    {tr(
+                      lang,
+                      'Payment Proof (Telegram Link or Image URL)',
+                      'পেমেন্ট প্রুফ (টেলিগ্রাম লিংক বা ছবির লিংক)'
+                    )}
+                  </span>
                 </label>
                 <div className="flex gap-2">
                   <input
-                    className="input-glass text-xs"
+                    className="input-glass text-xs font-mono"
                     value={editing.paymentProofUrl}
                     onChange={(e) => setEditing({ ...editing, paymentProofUrl: e.target.value })}
-                    placeholder="https://..."
+                    placeholder="https://t.me/yourchannel/123"
                   />
                   <label className="btn-glass-outline inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-xl px-3 text-xs">
                     <Upload className="h-3.5 w-3.5" />
@@ -617,14 +639,35 @@ export const AdminSitesPanel: React.FC<AdminSitesPanelProps> = ({
                     />
                   </label>
                 </div>
-                <ImageUrlPreview url={editing.paymentProofUrl} lang={lang} label="Payment Proof" />
+                {isTelegramUrl(editing.paymentProofUrl) ? (
+                  <div className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-[11px] font-bold text-sky-800">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Send className="h-3.5 w-3.5 text-sky-500" />
+                      {tr(
+                        lang,
+                        'Telegram link detected! Opens directly in Telegram.',
+                        'টেলিগ্রাম লিংক শনাক্ত হয়েছে! চাপ দিলে সরাসরি টেলিগ্রামে খুলবে।'
+                      )}
+                    </span>
+                    <a
+                      href={editing.paymentProofUrl.trim()}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="shrink-0 underline hover:text-sky-950"
+                    >
+                      {tr(lang, 'Open', 'খুলুন')}
+                    </a>
+                  </div>
+                ) : (
+                  <ImageUrlPreview url={editing.paymentProofUrl} lang={lang} label="Payment Proof" />
+                )}
               </div>
 
               <div className="sm:col-span-2 text-[11px] font-medium text-[#65316B]">
                 {tr(
                   lang,
-                  'Tip: If Firebase Storage is not enabled, upload images free on ImgBB/Cloudinary and paste the direct https:// URL.',
-                  'টিপস: Firebase Storage চালু না থাকলে ImgBB বা Cloudinary-তে ফ্রি আপলোড করে সরাসরি https:// লিংক পেস্ট করুন।'
+                  'Tip: Paste your Telegram group/channel/post link (https://t.me/...) in Payment Proof — users will see a "View Proof on Telegram" button that opens Telegram directly.',
+                  'টিপস: পেমেন্ট প্রুফের ঘরে আপনার টেলিগ্রাম গ্রুপ/চ্যানেল/পোস্টের লিংক (https://t.me/...) বসান — ইউজাররা চাপ দিলেই সরাসরি টেলিগ্রামে প্রুফ দেখতে পারবে।'
                 )}
               </div>
 

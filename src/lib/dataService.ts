@@ -46,7 +46,6 @@ import {
   DEFAULT_GENERAL_CONFIG,
   DEFAULT_HOMEPAGE_CONFIG,
   DEFAULT_SOCIAL_GATE,
-  STARTER_FREE_SITES,
 } from './defaults';
 import { getTodayUtcKey } from './currency';
 import {
@@ -112,12 +111,14 @@ export function readCachedSites(): EarningSite[] {
     const raw = localStorage.getItem(CACHE_KEY_SITES);
     if (raw) {
       const parsed = JSON.parse(raw) as EarningSite[];
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      if (Array.isArray(parsed)) {
+        return parsed.filter((s) => s && typeof s.id === 'string' && !s.id.startsWith('starter-'));
+      }
     }
   } catch {
     // ignore
   }
-  return STARTER_FREE_SITES;
+  return [];
 }
 
 export function readCachedCategories(): SiteCategory[] {
@@ -518,7 +519,14 @@ export async function listEarningSites(includeUnpublished = false): Promise<Earn
         );
     const snap = await getDocs(q);
     if (snap.empty) {
-      return STARTER_FREE_SITES;
+      if (!includeUnpublished) {
+        try {
+          localStorage.removeItem(CACHE_KEY_SITES);
+        } catch {
+          // ignore
+        }
+      }
+      return [];
     }
     const sites = snap.docs
       .map((dSnap) => mapSiteDoc(dSnap.id, dSnap.data() as Record<string, unknown>))
@@ -537,13 +545,15 @@ export async function listEarningSites(includeUnpublished = false): Promise<Earn
         const cached = localStorage.getItem(CACHE_KEY_SITES);
         if (cached) {
           const parsed = JSON.parse(cached) as EarningSite[];
-          if (parsed.length > 0) return parsed;
+          if (Array.isArray(parsed)) {
+            return parsed.filter((s) => s && typeof s.id === 'string' && !s.id.startsWith('starter-'));
+          }
         }
       } catch {
         // Ignore parse errors
       }
     }
-    return STARTER_FREE_SITES;
+    return [];
   }
 }
 
@@ -605,12 +615,18 @@ export async function saveEarningSite(
   return id;
 }
 
-export async function seedStarterFreeSites(): Promise<number> {
-  await seedDefaultCategories();
+export async function deleteStarterDemoSites(ids: string[]): Promise<number> {
   let count = 0;
-  for (const starter of STARTER_FREE_SITES) {
-    await saveEarningSite(starter);
-    count += 1;
+  for (const id of ids) {
+    if (id.startsWith('starter-')) {
+      await deleteEarningSite(id);
+      count += 1;
+    }
+  }
+  try {
+    localStorage.removeItem(CACHE_KEY_SITES);
+  } catch {
+    // ignore
   }
   return count;
 }
