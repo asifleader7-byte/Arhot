@@ -12,17 +12,21 @@ import {
   UserCheck,
   Wallet,
   X,
+  Youtube,
 } from 'lucide-react';
 import type { EarningSite, Language, ReportReason, SiteCategory, UserProfile } from '../types';
 import { formatApproxCurrency, formatDate } from '../lib/currency';
 import { submitUserReport } from '../lib/dataService';
 import { t, tr } from '../lib/i18n';
-import { normalizeSafeUrl, reportSchema } from '../lib/validation';
+import { isSafeHttpUrl, normalizeSafeUrl, reportSchema } from '../lib/validation';
 import { getVerificationMeta } from './SiteCard';
+import { SubscribeBeforeVideoModal } from './SubscribeBeforeVideoModal';
 
 interface SiteDetailPageProps {
   site: EarningSite;
   category?: SiteCategory;
+  videoUrl?: string;
+  youtubeChannelUrl?: string;
   lang: Language;
   currency: string;
   profile: UserProfile | null;
@@ -36,6 +40,8 @@ interface SiteDetailPageProps {
 export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
   site,
   category,
+  videoUrl,
+  youtubeChannelUrl,
   lang,
   currency,
   profile,
@@ -48,21 +54,16 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
   const [logoFailed, setLogoFailed] = useState(false);
   const [proofFailed, setProofFailed] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [videoModalOpen, setVideoModalOpen] = useState(false);
   const [reason, setReason] = useState<ReportReason>('broken_link');
   const [details, setDetails] = useState('');
   const [reportStatus, setReportStatus] = useState<'idle' | 'submitting' | 'sent' | 'error'>('idle');
   const [reportError, setReportError] = useState('');
 
+  const safeVideoUrl = videoUrl && isSafeHttpUrl(videoUrl) ? videoUrl.trim() : '';
+
   const safeLogo = normalizeSafeUrl(site.logoUrl);
   const safeProof = normalizeSafeUrl(site.paymentProofUrl);
-
-  useEffect(() => {
-    setLogoFailed(false);
-  }, [safeLogo]);
-
-  useEffect(() => {
-    setProofFailed(false);
-  }, [safeProof]);
 
   useEffect(() => {
     setLogoFailed(false);
@@ -219,6 +220,43 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
           )}
         </div>
       </section>
+
+      {/* Need Help? Watch Tutorial Video on YouTube (external only, subscribe prompt first) */}
+      {safeVideoUrl && (
+        <section className="mt-5 rounded-2xl border border-rose-300/80 bg-gradient-to-r from-rose-50/95 via-white/90 to-pink-50/90 p-5 shadow-sm">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3.5">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-rose-600 text-white shadow-md shadow-rose-500/25">
+                <Youtube className="h-6 w-6" />
+              </div>
+              <div>
+                <h2 className="font-display text-base font-extrabold text-[#2D0A31] sm:text-lg">
+                  {tr(
+                    lang,
+                    'Having trouble understanding? Watch the video',
+                    'বুঝতে সমস্যা হলে ভিডিও দেখুন'
+                  )}
+                </h2>
+                <p className="mt-0.5 text-xs leading-relaxed text-[#5C2563] sm:text-sm">
+                  {tr(
+                    lang,
+                    'Open our YouTube tutorial guide directly on YouTube to see step-by-step instructions.',
+                    'কীভাবে কাজ ও রেজিস্ট্রেশন করবেন তা বুঝতে সরাসরি আমাদের ইউটিউব চ্যানেলের ভিডিওটি দেখুন।'
+                  )}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setVideoModalOpen(true)}
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-rose-600 px-5 py-3 text-sm font-extrabold text-white shadow-md shadow-rose-500/25 transition hover:bg-rose-700"
+            >
+              <Youtube className="h-4 w-4" />
+              <span>{tr(lang, 'Watch Video', 'ভিডিও দেখুন')}</span>
+            </button>
+          </div>
+        </section>
+      )}
 
       {/* Risk & Transparency Notice */}
       <section
@@ -465,6 +503,15 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
           </div>
         </div>
       )}
+
+      <SubscribeBeforeVideoModal
+        isOpen={videoModalOpen}
+        siteName={site.name}
+        videoUrl={safeVideoUrl}
+        youtubeChannelUrl={youtubeChannelUrl}
+        lang={lang}
+        onClose={() => setVideoModalOpen(false)}
+      />
     </div>
   );
 };

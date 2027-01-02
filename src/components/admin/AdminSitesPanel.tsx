@@ -9,23 +9,39 @@ import {
   Trash2,
   Upload,
   X,
+  Youtube,
 } from 'lucide-react';
-import type { EarningSite, Language, RiskLevel, SiteCategory, VerificationStatus } from '../../types';
+import type {
+  EarningSite,
+  GeneralConfig,
+  Language,
+  RiskLevel,
+  SiteCategory,
+  VerificationStatus,
+} from '../../types';
 import { toAdminError } from '../../lib/adminErrors';
 import {
   deleteEarningSite,
   saveEarningSite,
+  saveSiteVideoLink,
   seedStarterFreeSites,
 } from '../../lib/dataService';
 import { tr } from '../../lib/i18n';
 import { uploadMediaFile } from '../../lib/mediaUpload';
-import { resolveDirectImageUrl, siteInputSchema, splitCommaList } from '../../lib/validation';
+import {
+  isSafeHttpUrl,
+  isYouTubeUrl,
+  resolveDirectImageUrl,
+  siteInputSchema,
+  splitCommaList,
+} from '../../lib/validation';
 import { ImageUrlPreview } from '../ImageUrlPreview';
 
 interface AdminSitesPanelProps {
   lang: Language;
   sites: EarningSite[];
   categories: SiteCategory[];
+  general: GeneralConfig;
   onRefresh: () => void;
   onNotify: (message: string, type?: 'success' | 'error') => void;
 }
@@ -51,6 +67,7 @@ interface SiteFormState {
   paymentProofUrl: string;
   paymentProofNote: string;
   referralLink: string;
+  videoUrl: string;
   verificationStatus: VerificationStatus;
   lastVerifiedDate: string;
   featured: boolean;
@@ -78,6 +95,7 @@ function emptyForm(categories: SiteCategory[]): SiteFormState {
     paymentProofUrl: '',
     paymentProofNote: '',
     referralLink: '',
+    videoUrl: '',
     verificationStatus: 'unverified',
     lastVerifiedDate: new Date().toISOString().slice(0, 10),
     featured: false,
@@ -89,6 +107,7 @@ export const AdminSitesPanel: React.FC<AdminSitesPanelProps> = ({
   lang,
   sites,
   categories,
+  general,
   onRefresh,
   onNotify,
 }) => {
@@ -125,6 +144,7 @@ export const AdminSitesPanel: React.FC<AdminSitesPanelProps> = ({
       paymentProofUrl: site.paymentProofUrl || '',
       paymentProofNote: site.paymentProofNote || '',
       referralLink: site.referralLink,
+      videoUrl: general.siteVideoLinks?.[site.id] || '',
       verificationStatus: site.verificationStatus,
       lastVerifiedDate: site.lastVerifiedDate || '',
       featured: site.featured,
@@ -227,9 +247,25 @@ export const AdminSitesPanel: React.FC<AdminSitesPanelProps> = ({
       return;
     }
 
+    const trimmedVideo = editing.videoUrl.trim();
+    if (trimmedVideo && !isSafeHttpUrl(trimmedVideo)) {
+      setError(
+        tr(
+          lang,
+          'YouTube video link must start with https:// or http://',
+          'ইউটিউব ভিডিও লিংকটি অবশ্যই https:// অথবা http:// দিয়ে শুরু হতে হবে।'
+        )
+      );
+      return;
+    }
+
     setSaving(true);
     try {
-      await saveEarningSite({ id: editing.id, ...validated.data });
+      const savedId = await saveEarningSite({ id: editing.id, ...validated.data });
+      const prevVideo = general.siteVideoLinks?.[savedId] || '';
+      if (trimmedVideo !== prevVideo) {
+        await saveSiteVideoLink(savedId, trimmedVideo, general);
+      }
       onNotify(
         editing.id
           ? tr(lang, 'Success! Website updated.', 'সাকসেসফুল! ওয়েবসাইট আপডেট হয়েছে।')
@@ -331,7 +367,17 @@ export const AdminSitesPanel: React.FC<AdminSitesPanelProps> = ({
                 return (
                   <tr key={site.id} className="hover:bg-white/45">
                     <td className="px-4 py-3">
-                      <div className="font-bold text-[#2D0A31]">{site.name}</div>
+                      <div className="flex items-center gap-1.5 font-bold text-[#2D0A31]">
+                        <span>{site.name}</span>
+                        {general.siteVideoLinks?.[site.id] && (
+                          <span
+                            title={tr(lang, 'Has YouTube tutorial link', 'ইউটিউব ভিডিও লিংক যুক্ত আছে')}
+                            className="inline-flex items-center gap-0.5 rounded bg-rose-100 px-1.5 py-0.5 text-[9px] font-extrabold text-rose-700"
+                          >
+                            <Youtube className="h-2.5 w-2.5" /> YT
+                          </span>
+                        )}
+                      </div>
                       <a
                         href={site.referralLink}
                         target="_blank"
@@ -483,6 +529,39 @@ export const AdminSitesPanel: React.FC<AdminSitesPanelProps> = ({
                   placeholder="https://example.com/?ref=yourcode"
                   required
                 />
+              </div>
+
+              <div className="sm:col-span-2 rounded-2xl border border-rose-200/80 bg-rose-50/55 p-3.5">
+                <label className="mb-1 flex items-center gap-1.5 text-xs font-bold text-rose-800">
+                  <Youtube className="h-4 w-4 text-rose-600" />
+                  <span>
+                    {tr(
+                      lang,
+                      'YouTube Tutorial Video Link (optional — opens in YouTube)',
+                      'বুঝতে সমস্যা হলে ইউটিউব ভিডিও লিংক (ঐচ্ছিক — সরাসরি ইউটিউবে খুলবে)'
+                    )}
+                  </span>
+                </label>
+                <input
+                  type="url"
+                  className="input-glass font-mono text-xs"
+                  value={editing.videoUrl}
+                  onChange={(e) => setEditing({ ...editing, videoUrl: e.target.value })}
+                  placeholder="https://youtu.be/... বা https://www.youtube.com/watch?v=..."
+                />
+                <p className="mt-1.5 text-[11px] text-[#5C2563]">
+                  {editing.videoUrl.trim() && isYouTubeUrl(editing.videoUrl)
+                    ? tr(
+                        lang,
+                        'Valid YouTube link! On the site details page, users will see "Watch Video" → subscribe prompt → opens directly on YouTube.',
+                        'ইউটিউব লিংক সঠিক! এই সাইটের বিস্তারিত পেজে "ভিডিও দেখুন" বাটন আসবে → আগে চ্যানেল সাবস্ক্রাইব → তারপর সরাসরি ইউটিউবে ভিডিও খুলবে।'
+                      )
+                    : tr(
+                        lang,
+                        'Paste your YouTube channel video URL. No video will play inside your website; users are asked to subscribe first and then taken straight to YouTube.',
+                        'আপনার ইউটিউব চ্যানেলের ভিডিও লিংক বসান। সাইটের ভেতরে কোনো ভিডিও চলবে না; ইউজারকে আগে সাবস্ক্রাইব করতে বলে সরাসরি ইউটিউবে নিয়ে যাবে।'
+                      )}
+                </p>
               </div>
 
               <div>

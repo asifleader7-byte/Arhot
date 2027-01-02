@@ -91,6 +91,7 @@ export function readCachedConfigs(): {
             ...DEFAULT_SOCIAL_GATE,
             ...(parsed.general?.socialGate || {}),
           },
+          siteVideoLinks: parsed.general?.siteVideoLinks || {},
         },
         ads: { ...DEFAULT_ADS_CONFIG, ...(parsed.ads || {}) },
         homepage: { ...DEFAULT_HOMEPAGE_CONFIG, ...(parsed.homepage || {}) },
@@ -1018,6 +1019,10 @@ export async function fetchSiteConfigs(): Promise<{
           ...DEFAULT_SOCIAL_GATE,
           ...(rawGen.socialGate || {}),
         },
+        siteVideoLinks:
+          rawGen.siteVideoLinks && typeof rawGen.siteVideoLinks === 'object'
+            ? rawGen.siteVideoLinks
+            : {},
       },
       ads: adsSnap.exists()
         ? { ...DEFAULT_ADS_CONFIG, ...(adsSnap.data() as Partial<AdsConfig>) }
@@ -1049,6 +1054,16 @@ export async function saveGeneralConfig(config: GeneralConfig): Promise<void> {
     throw new Error(parsedGate.error.issues[0]?.message || 'Social gate URL must start with https:// or http://');
   }
   try {
+    let existingLinks: Record<string, string> = config.siteVideoLinks || {};
+    if (!config.siteVideoLinks) {
+      const snap = await getDoc(doc(db, 'site_config', 'general'));
+      if (snap.exists()) {
+        const raw = snap.data().siteVideoLinks;
+        if (raw && typeof raw === 'object') {
+          existingLinks = raw as Record<string, string>;
+        }
+      }
+    }
     await setDoc(doc(db, 'site_config', 'general'), {
       brandName: config.brandName.trim().slice(0, 40) || 'ARHOT',
       tagline: config.tagline.trim().slice(0, 140),
@@ -1057,11 +1072,59 @@ export async function saveGeneralConfig(config: GeneralConfig): Promise<void> {
       disclaimer: config.disclaimer.trim().slice(0, 800),
       disclaimerBn: config.disclaimerBn.trim().slice(0, 900),
       socialGate: parsedGate.data,
+      siteVideoLinks: existingLinks,
       updatedAt: serverTimestamp(),
     });
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, 'site_config/general');
   }
+}
+
+/** Saves or removes a site's external YouTube tutorial video link inside site_config/general.siteVideoLinks. */
+export async function saveSiteVideoLink(
+  siteId: string,
+  videoUrl: string,
+  fallbackGeneral?: GeneralConfig
+): Promise<Record<string, string>> {
+  const ref = doc(db, 'site_config', 'general');
+  const trimmed = videoUrl.trim();
+  const base = fallbackGeneral || DEFAULT_GENERAL_CONFIG;
+  let currentData: Record<string, unknown> = {
+    brandName: base.brandName,
+    tagline: base.tagline,
+    taglineBn: base.taglineBn,
+    contactEmail: base.contactEmail,
+    disclaimer: base.disclaimer,
+    disclaimerBn: base.disclaimerBn,
+    socialGate: { ...DEFAULT_SOCIAL_GATE, ...(base.socialGate || {}) },
+    siteVideoLinks: { ...(base.siteVideoLinks || {}) },
+  };
+  try {
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      currentData = { ...currentData, ...snap.data() };
+    }
+  } catch {
+    // Use fallbackGeneral if offline read fails
+  }
+  const nextLinks: Record<string, string> = {
+    ...((currentData.siteVideoLinks as Record<string, string>) || {}),
+  };
+  if (trimmed) {
+    nextLinks[siteId] = trimmed.slice(0, 800);
+  } else {
+    delete nextLinks[siteId];
+  }
+  try {
+    await setDoc(ref, {
+      ...currentData,
+      siteVideoLinks: nextLinks,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, 'site_config/general');
+  }
+  return nextLinks;
 }
 
 export async function saveAdsConfig(config: AdsConfig): Promise<void> {

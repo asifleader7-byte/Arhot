@@ -163,7 +163,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     { id: 'categories', label: tr(lang, 'Categories', 'ক্যাটাগরি'), icon: FolderKanban },
     { id: 'social-gate', label: tr(lang, 'Social Gate (YT/FB)', 'সোশ্যাল গেট (YT/FB)'), icon: Youtube },
     { id: 'ads', label: tr(lang, 'Browsing Ads', 'বিজ্ঞাপন'), icon: Megaphone },
-    { id: 'watch-earn', label: tr(lang, 'Watch & Earn', 'ওয়াচ ও আর্ন'), icon: PlayCircle },
+    { id: 'watch-earn', label: tr(lang, 'Videos & Watch', 'ভিডিও ও Watch'), icon: PlayCircle },
     { id: 'users', label: tr(lang, 'Users', 'ইউজার'), icon: Users },
     { id: 'reports', label: tr(lang, 'Reports', 'রিপোর্ট'), icon: Flag },
     { id: 'notifications', label: tr(lang, 'Announcements', 'নোটিশ'), icon: Bell },
@@ -376,6 +376,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               lang={lang}
               sites={sites}
               categories={categories}
+              general={general}
               onRefresh={handleRefresh}
               onNotify={showToast}
             />

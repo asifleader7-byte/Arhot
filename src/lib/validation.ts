@@ -95,6 +95,81 @@ export function extractDomain(raw: string): string {
   }
 }
 
+const YOUTUBE_ID_RE = /^[a-zA-Z0-9_-]{11}$/;
+
+/** Safely extracts an 11-character YouTube video ID from standard, short, Shorts, Live, or embed URLs. */
+export function extractYouTubeVideoId(raw?: string): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed || !isSafeHttpUrl(trimmed)) return null;
+  try {
+    const u = new URL(trimmed);
+    const host = u.hostname.toLowerCase().replace(/^www\./, '').replace(/^m\./, '');
+    let candidate: string | null = null;
+
+    if (host === 'youtu.be') {
+      candidate = u.pathname.split('/').filter(Boolean)[0] || null;
+    } else if (
+      host === 'youtube.com' ||
+      host === 'music.youtube.com' ||
+      host === 'youtube-nocookie.com'
+    ) {
+      if (u.pathname === '/watch') {
+        candidate = u.searchParams.get('v');
+      } else {
+        const parts = u.pathname.split('/').filter(Boolean);
+        if (
+          parts.length >= 2 &&
+          (parts[0] === 'embed' || parts[0] === 'shorts' || parts[0] === 'live' || parts[0] === 'v')
+        ) {
+          candidate = parts[1];
+        }
+      }
+    }
+
+    if (candidate && YOUTUBE_ID_RE.test(candidate)) {
+      return candidate;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export function isYouTubeUrl(raw?: string): boolean {
+  return extractYouTubeVideoId(raw) !== null;
+}
+
+export function getYouTubeEmbedUrl(raw?: string): string | null {
+  const id = extractYouTubeVideoId(raw);
+  if (!id) return null;
+  return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?rel=0&modestbranding=1`;
+}
+
+export function getYouTubeThumbnailUrl(raw?: string): string | null {
+  const id = extractYouTubeVideoId(raw);
+  if (!id) return null;
+  return `https://i.ytimg.com/vi/${encodeURIComponent(id)}/hqdefault.jpg`;
+}
+
+/** Appends YouTube's official sub_confirmation=1 parameter to channel links. */
+export function buildYouTubeSubscribeUrl(raw?: string): string {
+  if (!raw) return '';
+  const trimmed = raw.trim();
+  if (!isSafeHttpUrl(trimmed)) return '';
+  try {
+    const u = new URL(trimmed);
+    const host = u.hostname.toLowerCase().replace(/^www\./, '').replace(/^m\./, '');
+    if (host === 'youtube.com') {
+      u.searchParams.set('sub_confirmation', '1');
+      return u.toString();
+    }
+    return trimmed;
+  } catch {
+    return trimmed;
+  }
+}
+
 /**
  * Normalizes a user-entered Name/Username into a stable slug for synthetic auth email mapping.
  * Ordinary users only type Name + Password; no email field is needed.

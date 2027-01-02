@@ -143,6 +143,7 @@ export interface GeneralConfig {
   disclaimer: string;
   disclaimerBn: string;
   socialGate?: SocialGateConfig;
+  siteVideoLinks?: Record<string, string>;
   updatedAtMs?: number;
 }
 

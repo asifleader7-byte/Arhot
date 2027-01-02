@@ -408,6 +408,8 @@ function AppContent() {
             <SiteDetailPage
               site={activeSite}
               category={categoryMap.get(activeSite.categoryId)}
+              videoUrl={general.siteVideoLinks?.[activeSite.id]}
+              youtubeChannelUrl={general.socialGate?.youtubeUrl}
               lang={lang}
               currency={currency}
               profile={profile}
@@ -440,6 +442,7 @@ function AppContent() {
             claims={claims}
             adsConfig={adsConfig}
             profile={profile}
+            youtubeChannelUrl={general.socialGate?.youtubeUrl}
             lang={lang}
             onRequireAuth={() => setAuthModalOpen(true)}
             onClaimSubmitted={() => {
