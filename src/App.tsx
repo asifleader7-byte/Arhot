@@ -388,6 +388,7 @@ function AppContent() {
             sites={sites}
             categories={categories}
             homepage={homepage}
+            adsConfig={adsConfig}
             loading={loadingData}
             lang={lang}
             currency={currency}

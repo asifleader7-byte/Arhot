@@ -7,7 +7,15 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Eye, Plus, Trash2 } from 'lucide-react';
+import {
+  Activity,
+  Eye,
+  Flag,
+  PlayCircle,
+  Plus,
+  Trash2,
+  UserPlus,
+} from 'lucide-react';
 import type {
   AdsConfig,
   EarningSite,
@@ -52,7 +60,7 @@ export const AdminOverviewPanel: React.FC<{
   claims: RewardClaim[];
   reports: UserReport[];
 }> = ({ lang, sites, categories, users, claims, reports }) => {
-  const chartData = useMemo(
+  const categoryChart = useMemo(
     () =>
       categories.map((cat) => ({
         name: ((lang === 'bn' && cat.nameBn ? cat.nameBn : cat.name) || '').split(' ')[0],
@@ -61,51 +69,307 @@ export const AdminOverviewPanel: React.FC<{
     [categories, sites, lang]
   );
 
+  const nowMs = Date.now();
+  const startOfToday = useMemo(() => {
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    return d.getTime();
+  }, []);
+  const sevenDaysAgo = startOfToday - 6 * 24 * 3600 * 1000;
+
+  const newToday = users.filter((u) => (u.createdAtMs || 0) >= startOfToday).length;
+  const newLast7Days = users.filter((u) => (u.createdAtMs || 0) >= sevenDaysAgo).length;
+  const activeUsers = users.filter((u) => u.status === 'active').length;
+  const suspendedUsers = users.filter((u) => u.status === 'suspended').length;
   const verifiedCount = sites.filter((s) => s.verificationStatus === 'verified').length;
   const pendingClaims = claims.filter((c) => c.status === 'pending').length;
   const openReports = reports.filter((r) => r.status === 'open').length;
 
+  const signups7Days = useMemo(() => {
+    const days: Array<{ key: string; label: string; signups: number }> = [];
+    for (let i = 6; i >= 0; i -= 1) {
+      const d = new Date(startOfToday - i * 24 * 3600 * 1000);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const label = d.toLocaleDateString(lang === 'bn' ? 'bn-BD' : 'en-US', {
+        month: 'short',
+        day: 'numeric',
+      });
+      days.push({ key, label, signups: 0 });
+    }
+    users.forEach((u) => {
+      if (!u.createdAtMs) return;
+      const d = new Date(u.createdAtMs);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const bucket = days.find((item) => item.key === key);
+      if (bucket) bucket.signups += 1;
+    });
+    return days;
+  }, [users, startOfToday, lang]);
+
+  // Unified real-time activity feed: who signed up, claimed rewards, or reported sites
+  const activityFeed = useMemo(() => {
+    type FeedItem = {
+      id: string;
+      type: 'signup' | 'claim' | 'report';
+      actor: string;
+      detail: string;
+      badge: string;
+      ts: number;
+    };
+    const items: FeedItem[] = [];
+
+    users.forEach((u) => {
+      items.push({
+        id: `u-${u.uid}`,
+        type: 'signup',
+        actor: u.displayName || u.username,
+        detail: tr(
+          lang,
+          `Created account (@${u.username}) · ${u.country} / ${u.currency}`,
+          `নতুন অ্যাকাউন্ট খুলেছেন (@${u.username}) · ${u.country} / ${u.currency}`
+        ),
+        badge: u.status === 'active' ? tr(lang, 'Active', 'সক্রিয়') : tr(lang, 'Suspended', 'স্থগিত'),
+        ts: u.createdAtMs || nowMs,
+      });
+    });
+
+    claims.forEach((c) => {
+      items.push({
+        id: `c-${c.id}`,
+        type: 'claim',
+        actor: c.username || c.userId.slice(0, 8),
+        detail: tr(
+          lang,
+          `Claimed +${c.rewardPoints} pts on "${c.itemTitle}"`,
+          `"${c.itemTitle}"-এ +${c.rewardPoints} পয়েন্ট ক্লেইম করেছেন`
+        ),
+        badge:
+          c.status === 'approved'
+            ? tr(lang, 'Approved', 'অনুমোদিত')
+            : c.status === 'rejected'
+              ? tr(lang, 'Rejected', 'বাতিল')
+              : tr(lang, 'Pending', 'পেন্ডিং'),
+        ts: c.createdAtMs || 0,
+      });
+    });
+
+    reports.forEach((r) => {
+      items.push({
+        id: `r-${r.id}`,
+        type: 'report',
+        actor: r.reporterName || r.reporterId.slice(0, 8),
+        detail: tr(
+          lang,
+          `Reported "${r.siteName}" (${r.reason.replace('_', ' ')})`,
+          `"${r.siteName}" সম্পর্কে রিপোর্ট করেছেন (${r.reason.replace('_', ' ')})`
+        ),
+        badge:
+          r.status === 'resolved'
+            ? tr(lang, 'Resolved', 'সমাধান')
+            : r.status === 'reviewed'
+              ? tr(lang, 'Reviewed', 'পর্যালোচিত')
+              : tr(lang, 'Open', 'নতুন'),
+        ts: r.createdAtMs || 0,
+      });
+    });
+
+    return items.sort((a, b) => b.ts - a.ts).slice(0, 20);
+  }, [users, claims, reports, lang, nowMs]);
+
+  const recentUsers = useMemo(
+    () => [...users].sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0)).slice(0, 8),
+    [users]
+  );
+
   return (
     <div className="space-y-6">
-      <h2 className="font-display text-2xl font-extrabold text-[#2D0A31]">
-        {tr(lang, 'Platform Overview', 'প্ল্যাটফর্ম ওভারভিউ')}
-      </h2>
-      <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <div className="glass-surface rounded-2xl p-4">
-          <dt className="text-xs font-bold text-[#65316B]">{tr(lang, 'Total Websites', 'মোট ওয়েবসাইট')}</dt>
-          <dd className="mt-1 font-mono text-2xl font-bold text-[#2D0A31] tabular-nums">{sites.length}</dd>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="font-display text-2xl font-extrabold text-[#2D0A31]">
+            {tr(lang, 'Users & Activity Dashboard', 'ইউজার ও অ্যাক্টিভিটি ড্যাশবোর্ড')}
+          </h2>
+          <p className="text-xs text-[#65316B]">
+            {tr(
+              lang,
+              'Live summary of accounts created, recent user actions, claims, and reports.',
+              'কতজন অ্যাকাউন্ট খুলেছেন এবং ইউজাররা কে কী করছেন তার লাইভ হিসাব।'
+            )}
+          </p>
         </div>
+      </div>
+
+      {/* KPI Grid */}
+      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <div className="glass-surface rounded-2xl p-4">
-          <dt className="text-xs font-bold text-[#65316B]">{tr(lang, 'Verified Sites', 'ভেরিফায়েড সাইট')}</dt>
-          <dd className="mt-1 font-mono text-2xl font-bold text-emerald-700 tabular-nums">{verifiedCount}</dd>
-        </div>
-        <div className="glass-surface rounded-2xl p-4">
-          <dt className="text-xs font-bold text-[#65316B]">{tr(lang, 'Total Users', 'মোট ইউজার')}</dt>
+          <dt className="text-[11px] font-bold text-[#65316B]">{tr(lang, 'Total Accounts', 'মোট অ্যাকাউন্ট')}</dt>
           <dd className="mt-1 font-mono text-2xl font-bold text-[#7C3AED] tabular-nums">{users.length}</dd>
         </div>
         <div className="glass-surface rounded-2xl p-4">
-          <dt className="text-xs font-bold text-[#65316B]">
-            {tr(lang, 'Pending Claims / Reports', 'পেন্ডিং ক্লেইম / রিপোর্ট')}
-          </dt>
+          <dt className="text-[11px] font-bold text-[#65316B]">{tr(lang, 'Today / 7 Days', 'আজ / ৭ দিনে নতুন')}</dt>
+          <dd className="mt-1 font-mono text-2xl font-bold text-[#E11D74] tabular-nums">
+            {newToday} / {newLast7Days}
+          </dd>
+        </div>
+        <div className="glass-surface rounded-2xl p-4">
+          <dt className="text-[11px] font-bold text-[#65316B]">{tr(lang, 'Active / Suspended', 'সক্রিয় / স্থগিত')}</dt>
+          <dd className="mt-1 font-mono text-2xl font-bold text-emerald-700 tabular-nums">
+            {activeUsers} / {suspendedUsers}
+          </dd>
+        </div>
+        <div className="glass-surface rounded-2xl p-4">
+          <dt className="text-[11px] font-bold text-[#65316B]">{tr(lang, 'Reward Claims', 'রিওয়ার্ড ক্লেইম')}</dt>
+          <dd className="mt-1 font-mono text-2xl font-bold text-[#2D0A31] tabular-nums">
+            {claims.length} <span className="text-xs text-amber-700">({pendingClaims})</span>
+          </dd>
+        </div>
+        <div className="glass-surface rounded-2xl p-4">
+          <dt className="text-[11px] font-bold text-[#65316B]">{tr(lang, 'User Reports', 'ইউজার রিপোর্ট')}</dt>
           <dd className="mt-1 font-mono text-2xl font-bold text-[#E85D04] tabular-nums">
-            {pendingClaims} / {openReports}
+            {reports.length} <span className="text-xs text-rose-700">({openReports})</span>
+          </dd>
+        </div>
+        <div className="glass-surface rounded-2xl p-4">
+          <dt className="text-[11px] font-bold text-[#65316B]">{tr(lang, 'Sites / Verified', 'সাইট / ভেরিফায়েড')}</dt>
+          <dd className="mt-1 font-mono text-2xl font-bold text-[#2D0A31] tabular-nums">
+            {sites.length} / {verifiedCount}
           </dd>
         </div>
       </dl>
 
+      {/* Two Charts Side-by-Side */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <div className="glass-surface rounded-2xl p-5">
+          <h3 className="font-display text-base font-bold text-[#2D0A31]">
+            {tr(lang, 'New Accounts (Last 7 Days)', 'নতুন অ্যাকাউন্ট (গত ৭ দিন)')}
+          </h3>
+          <div className="mt-4 h-56 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={signups7Days}>
+                <XAxis dataKey="label" tick={{ fill: '#5C2563', fontSize: 11 }} />
+                <YAxis allowDecimals={false} tick={{ fill: '#5C2563', fontSize: 11 }} />
+                <Tooltip />
+                <Bar dataKey="signups" fill="#FF3D8D" radius={[8, 8, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        <div className="glass-surface rounded-2xl p-5">
+          <h3 className="font-display text-base font-bold text-[#2D0A31]">
+            {tr(lang, 'Websites per Category', 'ক্যাটাগরি অনুযায়ী সাইটের সংখ্যা')}
+          </h3>
+          <div className="mt-4 h-56 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={categoryChart}>
+                <XAxis dataKey="name" tick={{ fill: '#5C2563', fontSize: 11 }} />
+                <YAxis allowDecimals={false} tick={{ fill: '#5C2563', fontSize: 11 }} />
+                <Tooltip />
+                <Bar dataKey="count" fill="#7C3AED" radius={[8, 8, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      </div>
+
+      {/* Live User Activity Feed */}
       <div className="glass-surface rounded-2xl p-5">
-        <h3 className="font-display text-base font-bold text-[#2D0A31]">
-          {tr(lang, 'Websites per Category', 'ক্যাটাগরি অনুযায়ী সাইটের সংখ্যা')}
+        <h3 className="flex items-center gap-2 font-display text-base font-bold text-[#2D0A31]">
+          <Activity className="h-4 w-4 text-[#E11D74]" />
+          <span>{tr(lang, 'Recent User Activity (Who Did What)', 'সাম্প্রতিক ইউজার অ্যাক্টিভিটি (কে কী করলো)')}</span>
         </h3>
-        <div className="mt-4 h-64 w-full">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={chartData}>
-              <XAxis dataKey="name" tick={{ fill: '#5C2563', fontSize: 11 }} />
-              <YAxis allowDecimals={false} tick={{ fill: '#5C2563', fontSize: 11 }} />
-              <Tooltip />
-              <Bar dataKey="count" fill="#7C3AED" radius={[8, 8, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
+
+        {activityFeed.length === 0 ? (
+          <p className="mt-4 text-xs text-[#65316B]">
+            {tr(
+              lang,
+              'No user activity recorded yet. Signups, reward claims, and issue reports will appear here automatically.',
+              'এখনো কোনো ইউজার অ্যাক্টিভিটি নেই। নতুন অ্যাকাউন্ট, রিওয়ার্ড ক্লেইম ও রিপোর্ট এখানে অটোমেটিক দেখাবে।'
+            )}
+          </p>
+        ) : (
+          <ul className="mt-4 divide-y divide-[#7C3AED]/10">
+            {activityFeed.map((item) => (
+              <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span
+                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
+                      item.type === 'signup'
+                        ? 'bg-emerald-100 text-emerald-700'
+                        : item.type === 'claim'
+                          ? 'bg-purple-100 text-purple-700'
+                          : 'bg-amber-100 text-amber-700'
+                    }`}
+                  >
+                    {item.type === 'signup' ? (
+                      <UserPlus className="h-3.5 w-3.5" />
+                    ) : item.type === 'claim' ? (
+                      <PlayCircle className="h-3.5 w-3.5" />
+                    ) : (
+                      <Flag className="h-3.5 w-3.5" />
+                    )}
+                  </span>
+                  <div className="min-w-0">
+                    <span className="font-bold text-[#2D0A31]">{item.actor}</span>{' '}
+                    <span className="text-[#5C2563]">{item.detail}</span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0 text-[11px]">
+                  <span className="font-bold text-[#7C3AED]">{item.badge}</span>
+                  <span className="font-mono text-[#65316B]">
+                    {item.ts > 0 ? formatDate(item.ts, lang) : '—'}
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {/* Recent Registered Accounts Table */}
+      <div className="glass-surface overflow-hidden rounded-2xl p-5">
+        <h3 className="font-display text-base font-bold text-[#2D0A31]">
+          {tr(lang, 'Recently Joined Users', 'সম্প্রতি যুক্ত হওয়া ইউজার')}
+        </h3>
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full min-w-[600px] text-left text-xs">
+            <thead>
+              <tr className="border-b border-[#7C3AED]/15 uppercase text-[#65316B]">
+                <th className="py-2 pr-3">{tr(lang, 'User', 'ইউজার')}</th>
+                <th className="py-2 pr-3">{tr(lang, 'Country / Currency', 'দেশ / কারেন্সি')}</th>
+                <th className="py-2 pr-3">{tr(lang, 'Language', 'ভাষা')}</th>
+                <th className="py-2 pr-3">{tr(lang, 'Joined', 'যোগদানের তারিখ')}</th>
+                <th className="py-2 text-right">{tr(lang, 'Points', 'পয়েন্ট')}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#7C3AED]/10">
+              {recentUsers.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-5 text-center text-[#65316B]">
+                    {tr(lang, 'No registered users yet.', 'এখনো কোনো রেজিস্টার্ড ইউজার নেই।')}
+                  </td>
+                </tr>
+              ) : (
+                recentUsers.map((u) => (
+                  <tr key={u.uid}>
+                    <td className="py-2.5 pr-3 font-bold text-[#2D0A31]">
+                      {u.displayName}{' '}
+                      <span className="font-normal text-[#65316B]">@{u.username}</span>
+                    </td>
+                    <td className="py-2.5 pr-3 text-[#5C2563]">
+                      {u.country} · <span className="font-mono">{u.currency}</span>
+                    </td>
+                    <td className="py-2.5 pr-3 uppercase font-semibold text-[#7C3AED]">{u.language}</td>
+                    <td className="py-2.5 pr-3 font-mono text-[#65316B]">
+                      {u.createdAtMs ? formatDate(u.createdAtMs, lang) : '—'}
+                    </td>
+                    <td className="py-2.5 text-right font-mono font-bold tabular-nums text-[#2D0A31]">
+                      {u.rewardPoints}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
         </div>
       </div>
     </div>

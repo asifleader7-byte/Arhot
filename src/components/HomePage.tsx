@@ -20,6 +20,7 @@ import heroVisual from '../assets/images/arhot_hero_visual_1798802341177.jpg';
 import globalHubImg from '../assets/images/arhot_global_hub_1798802341123.jpg';
 import shieldImg from '../assets/images/arhot_verified_shield_1798802341429.jpg';
 import type {
+  AdsConfig,
   EarningSite,
   HomepageConfig,
   Language,
@@ -29,11 +30,13 @@ import { COUNTRIES, formatNumber } from '../lib/currency';
 import { t } from '../lib/i18n';
 import { CardSkeletonGrid } from './LoadingState';
 import { SiteCard } from './SiteCard';
+import { SponsoredBanner } from './SponsoredBanner';
 
 interface HomePageProps {
   sites: EarningSite[];
   categories: SiteCategory[];
   homepage: HomepageConfig;
+  adsConfig: AdsConfig;
   loading: boolean;
   lang: Language;
   currency: string;
@@ -61,6 +64,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   sites,
   categories,
   homepage,
+  adsConfig,
   loading,
   lang,
   currency,
@@ -303,6 +307,8 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
         </section>
       )}
+
+      <SponsoredBanner adsConfig={adsConfig} lang={lang} className="mt-8" />
 
       {/* Categories Selector */}
       <section id="directory-section" className="mt-10 scroll-mt-20">

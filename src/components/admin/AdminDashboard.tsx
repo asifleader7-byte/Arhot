@@ -1,15 +1,20 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   BarChart3,
   Bell,
+  ExternalLink,
   Flag,
   FolderKanban,
   Globe,
   Home,
   LogOut,
   Megaphone,
+  MoreVertical,
   PlayCircle,
+  RefreshCw,
+  RotateCcw,
+  Trash2,
   Users,
   Youtube,
 } from 'lucide-react';
@@ -94,6 +99,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [homepage, setHomepage] = useState<HomepageConfig>(initialConfigs.homepage);
   const [syncing, setSyncing] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onOutside = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    if (menuOpen) document.addEventListener('mousedown', onOutside);
+    return () => document.removeEventListener('mousedown', onOutside);
+  }, [menuOpen]);
 
   const showToast = useCallback((message: string, type: 'success' | 'error' = 'success') => {
     setToast({ id: Date.now(), message, type });
@@ -187,14 +204,136 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <Globe className="h-3.5 w-3.5 text-[#7C3AED]" />
             <span>{lang === 'en' ? 'বাংলা' : 'English'}</span>
           </button>
-          <button
-            type="button"
-            onClick={() => void logoutCurrentUser()}
-            className="btn-glass-outline inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-            {tr(lang, 'Logout', 'লগআউট')}
-          </button>
+
+          {/* Three-Dot (⋮) Quick Actions & Navigation Menu */}
+          <div className="relative" ref={menuRef}>
+            <button
+              type="button"
+              onClick={() => setMenuOpen((v) => !v)}
+              className="btn-glass-outline inline-flex h-9 w-9 items-center justify-center rounded-xl"
+              aria-label={tr(lang, 'Open admin menu', 'অ্যাডমিন মেনু খুলুন')}
+              aria-expanded={menuOpen}
+            >
+              <MoreVertical className="h-4 w-4 text-[#4A1252]" />
+            </button>
+
+            {menuOpen && (
+              <div className="glass-surface-strong absolute right-0 top-11 z-50 w-60 rounded-2xl border border-white/95 p-2 shadow-[0_20px_50px_-14px_rgba(45,10,49,0.28)]">
+                <p className="px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[#65316B]">
+                  {tr(lang, 'Quick Actions', 'দ্রুত কাজ')}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    handleRefresh();
+                    showToast(tr(lang, 'Data refreshed!', 'ডাটা রিফ্রেশ হয়েছে!'), 'success');
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-bold text-[#2D0A31] hover:bg-white/80"
+                >
+                  <RefreshCw className="h-3.5 w-3.5 text-[#7C3AED]" />
+                  <span>{tr(lang, 'Refresh Dashboard', 'ড্যাশবোর্ড রিফ্রেশ')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onBackHome();
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-bold text-[#2D0A31] hover:bg-white/80"
+                >
+                  <ExternalLink className="h-3.5 w-3.5 text-[#FF7A18]" />
+                  <span>{tr(lang, 'Open Live User App', 'ইউজার অ্যাপ দেখুন')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    try {
+                      localStorage.removeItem('arhot_social_gate_unlocked_at');
+                    } catch {
+                      // ignore
+                    }
+                    showToast(
+                      tr(
+                        lang,
+                        'Social gate reset for testing on this device.',
+                        'এই ফোনে টেস্টের জন্য সোশ্যাল গেট রিসেট করা হয়েছে।'
+                      ),
+                      'success'
+                    );
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-bold text-[#2D0A31] hover:bg-white/80"
+                >
+                  <RotateCcw className="h-3.5 w-3.5 text-emerald-600" />
+                  <span>{tr(lang, 'Reset Social Gate Test', 'সোশ্যাল গেট রিসেট')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    try {
+                      localStorage.removeItem('arhot_cache_sites_v1');
+                      localStorage.removeItem('arhot_cache_categories_v1');
+                      localStorage.removeItem('arhot_cache_configs_v1');
+                    } catch {
+                      // ignore
+                    }
+                    handleRefresh();
+                    showToast(
+                      tr(lang, 'Cache cleared & synced!', 'ক্যাশ পরিষ্কার করে আপডেট করা হয়েছে!'),
+                      'success'
+                    );
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-bold text-[#2D0A31] hover:bg-white/80"
+                >
+                  <Trash2 className="h-3.5 w-3.5 text-amber-600" />
+                  <span>{tr(lang, 'Clear Local Cache', 'ক্যাশ পরিষ্কার করুন')}</span>
+                </button>
+
+                <div className="my-1.5 h-px bg-[#7C3AED]/12" />
+                <p className="px-3 py-1 text-[10px] font-extrabold uppercase tracking-wider text-[#65316B]">
+                  {tr(lang, 'Sections', 'সেকশন')}
+                </p>
+                <div className="max-h-52 overflow-y-auto space-y-0.5">
+                  {navItems.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          setTab(item.id);
+                          setMenuOpen(false);
+                        }}
+                        className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-1.5 text-left text-xs font-semibold ${
+                          tab === item.id
+                            ? 'bg-[#7C3AED]/12 text-[#7C3AED]'
+                            : 'text-[#4A1252] hover:bg-white/80'
+                        }`}
+                      >
+                        <Icon className="h-3.5 w-3.5" />
+                        <span>{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="my-1.5 h-px bg-[#7C3AED]/12" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    void logoutCurrentUser();
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-bold text-rose-600 hover:bg-rose-50"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  <span>{tr(lang, 'Logout', 'লগআউট')}</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
